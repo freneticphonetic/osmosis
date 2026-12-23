@@ -39,4 +39,4 @@ Invalid requests are logged with the syscall context to keep early ABI failures 
 
 ## Expansion rule
 
-Adding a syscall requires updating the shared numbers, kernel dispatch, user wrapper, this table, and a QEMU test in the same slice. Compile-only syscall surfaces do not count as implementation.
+Adding a syscall requires updating the shared numbers, kernel dispatch, user wrapper, this table, and a QEMU test in the same verified change. Compile-only syscall surfaces do not count as implementation.

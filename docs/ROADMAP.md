@@ -1,78 +1,22 @@
-# OS/mosis roadmap
+# Development roadmap
 
-This roadmap separates verified implementation from planned direction. Detailed userland sequencing lives in [USERLAND_ROADMAP.md](USERLAND_ROADMAP.md); platform direction lives in [PLATFORM.md](PLATFORM.md).
+## Plan I — Repository rehabilitation (proposed v0.2.0)
 
-## Current verified slice
+Preserve the original commit and tag, remove redundant historical copies, rewrite governing documents, audit the active implementation, add reproducible host checks and document the full build/boot verification path. Keep the existing kernel unchanged unless a necessary narrowly scoped build fix is identified. See `SUBSYSTEM_AUDIT.md` and `VERIFICATION.md`.
 
-The i386 seed can currently:
+## Plan II — Substantial modernization (proposed v0.3.0)
 
-- boot through Multiboot and report the supplied memory map;
-- install exception and IRQ gates, run a PIT heartbeat, and buffer PS/2 keyboard input;
-- allocate physical frames, enable 4 KiB paging, and grow a small kernel heap;
-- mount a generated read-only initramfs;
-- load one ELF into a dedicated user virtual range;
-- cross into ring 3 and service `write`, `exit`, and `getpid` through `int 0x80`;
-- resume the kernel after the synchronous user program exits;
-- enter an interactive diagnostic shell on normal boots; and
-- prove that path headlessly in QEMU with an unambiguous pass/fail exit code.
+A coherent release, not a mandated sequence of tiny patches:
 
-The tree does **not** currently have a scheduler, a process table, isolated address spaces, `fork`/`execve`/`waitpid`, writable storage, persistence, or a userland shell.
+1. Select actual upstream source at pinned revisions. Evaluate FreeBSD `sys/libkern`, `sys/sys/queue.h`, ELF definitions and other compatible sources; consider Limine boot infrastructure. Audit dependencies and license notices; record accepted and rejected candidates. No import is obligatory if integration cost exceeds benefit.
+2. Establish native x86-64 startup, memory maps, long-mode paging, exceptions, interrupt/timer support, ELF64 and native syscall ABI. Keep the old path until the replacement passes equivalent tests.
+3. Improve physical/virtual allocation and heap integrity; enforce ownership, page permissions and complete teardown.
+4. Implement actual process representation, isolated address spaces, scheduling, syscall validation and exit/reaping. Verify at least two independent programs, including negative access tests.
+5. Add descriptor-backed VFS operations, native userspace shell and separate utilities loaded from files. Investigate writable persistence; include it only if functional and verified, otherwise report it as deferred.
+6. Validate native 64-bit boot, resource cleanup, negative syscall/executable cases, imported functionality, clean build and bootable image. Record exact provenance and limitations.
 
-## Near term: make the seed trustworthy
+Full FreeBSD binary compatibility, broad device support, GUI, SMP, full POSIX, advanced storage and Workshop integration are not release promises. They remain open engineering decisions.
 
-1. **Memory invariants**
-   - Add focused PMM tests for unaligned firmware ranges, reserved frames, exhaustion, and invalid frees.
-   - Add page-mapping tests that verify user/supervisor and writable/read-only flags.
-   - Add heap metadata validation, double-free detection, and coalescing or document why a simpler allocator remains sufficient.
+## Separate FreeBSD-derived OS
 
-2. **Repeatable boot tests**
-   - Emit structured boot-test markers instead of relying only on prose logs.
-   - Exercise failure paths for malformed ELF files, invalid user pointers, and unknown syscalls.
-   - Keep `make qemu` as the canonical CI and local verification entrypoint.
-
-3. **Finish one process slice**
-   - Define address-space ownership and teardown before adding a scheduler.
-   - Add one process representation, one scheduling mechanism, and one observable lifecycle test together.
-   - Do not reintroduce compile-only `fork`/`execve`/`waitpid` surfaces before they are connected and runnable.
-
-4. **Grow the read-only system surface**
-   - Generalize initramfs generation without hiding its simple on-disk format.
-   - Move the first shell or utility into userland only when the process and descriptor contracts can support it honestly.
-
-## Mid term: boot to a real userland
-
-5. **Processes and execution**
-   - Isolated address spaces, scheduler, `exit`, `waitpid`, and a deliberate spawn or `fork`/`execve` path.
-   - Per-process kernel stacks and explicit resource teardown.
-
-6. **Descriptors and files**
-   - Descriptor tables, console-backed standard streams, and read-only VFS operations first.
-   - A block-device path and a writable filesystem only after ownership and failure behavior are testable.
-
-7. **Userland contract**
-   - Minimal libc wrappers generated from or checked against the authoritative syscall definitions.
-   - `/bin/sh` plus the smallest utilities needed to prove execution, files, redirection, and error handling.
-
-8. **Persistence and system startup**
-   - A real filesystem, an init process, reproducible images, and a documented boot-to-shell chain.
-
-## Long term: platform and lineage transition
-
-9. **x86_64 execution plan**
-   - Define the memory model, boot path, calling conventions, interrupt model, and compatibility expectations.
-   - Preserve concepts that earned their place in the i386 seed; replace scaffolding that did not.
-
-10. **Truthful Unix-derivative lineage**
-    - Define what the FreeBSD lineage anchor means in code and provenance before adopting stronger language.
-    - Record what is inspired, independently implemented, ported, or directly derived.
-
-11. **Daily-driver criteria**
-    - Stable multitasking, storage, networking, recovery, installation and updates, a coherent user environment, and practical hardware support.
-    - The label becomes present tense only when the system can sustain actual daily use.
-
-## Standing rules
-
-- Keep the system runnable and inspectable after every step.
-- Land small finished slices instead of broad disconnected scaffolding.
-- Use present tense for verified code and future tense for direction.
-- Treat i386 as the bring-up runway, not the permanent ceiling.
+A separate project using FreeBSD's production kernel and base system is complementary. It does not change this repository into a FreeBSD fork or require the two projects to share a Git tree. Its design and source integration are out of scope for Plan I and II.

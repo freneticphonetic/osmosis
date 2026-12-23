@@ -1,82 +1,46 @@
 # OS/mosis
 
-**A freestanding 32-bit x86 kernel seed on the path toward a modern 64-bit daily-driver OS.**
+**Correctness First. Clarity Always.**
 
-[![Target](https://img.shields.io/badge/current%20target-i386-353535?labelColor=111)](docs/PLATFORM.md)
-[![Principle](https://img.shields.io/badge/correctness-first-success?labelColor=111)](manifesto.md)
-[![Principle](https://img.shields.io/badge/clarity-always-blue?labelColor=111)](manifesto.md)
+OS/mosis is an independent operating-system project developing a coherent, inspectable computing environment under user authority. It combines original engineering with pragmatic reuse of established, appropriately licensed software. No implementation is sacred merely because it came first; no useful component is excluded merely because someone else wrote it.
 
-### Baby Booties 🍼🤱👼
-![Boot animation](boot-left-inspected-512x224-once.gif)
+## Current implementation
 
-OS/mosis is one stack, one contract: the kernel and userland are designed together, with explicit boundaries and diagnostics that explain what the machine is doing.
+The repository currently contains the original freestanding i386 kernel, with Multiboot startup, protected-mode exception and interrupt handling, PIT timing, PS/2 input, serial/VGA diagnostics, physical frame allocation, paging, a small kernel heap, a read-only embedded initramfs, an ELF32 loader, and one synchronous ring-3 demo using `write`, `exit`, and `getpid`. The normal boot ends at a diagnostic **kernel** shell, not a userspace shell.
 
-Today, this repository contains a bootable freestanding i386 kernel with a small synchronous ring-3 demo. The long-term direction is a real Unix-derivative, modern 64-bit daily-driver system with FreeBSD as the intended lineage anchor. That is a destination, not a claim about the current code.
+The repository-rehabilitation update changes the project direction, documentation and verification infrastructure, not these kernel capabilities. There is no general scheduler, isolated process address spaces, persistent writable storage, networking, native x86-64 implementation, or incorporated FreeBSD code yet. See [the audit](docs/SUBSYSTEM_AUDIT.md) and [verification record](docs/VERIFICATION.md) for the evidence and limitations.
 
-## What works today
+## Direction
 
-- Multiboot startup, GDT/TSS setup, IDT exceptions, PIC/IRQ routing, PIT timing, and PS/2 keyboard input.
-- VGA text output and mirrored serial diagnostics.
-- Bootloader memory-map capture, a physical frame allocator, 4 KiB paging, and a small kernel heap.
-- A buffered kernel shell with memory, paging, heap, timer, and read-only initramfs inspection commands.
-- An embedded read-only initramfs generated during the build.
-- A minimal ELF loader and synchronous ring-3 program using `int 0x80` for `write`, `exit`, and `getpid`.
-- A headless QEMU verification path that fails the build when the user-mode demo does not exit cleanly.
+- Native x86-64 is the primary next architecture; i386 remains the existing verification baseline until the replacement earns its place.
+- Established boot infrastructure, kernel utilities and suitable open-source components may be adopted directly, adapted or studied for functional reimplementation. FreeBSD is a principal candidate and architectural reference, not a claim of current derived lineage.
+- Develop capabilities as coherent, verified engineering updates, with no artificial limit on the size of an implementation.
+- A separate FreeBSD-derived operating system is a complementary future project, not part of this repository's current milestones.
 
-Not implemented yet: a scheduler or process model, `fork`/`execve`/`waitpid`, writable or persistent storage, a userland shell, the x86_64 port, or FreeBSD-derived code/provenance.
+Read the [manifesto](manifesto.md), [roadmap](docs/ROADMAP.md), [platform direction](docs/PLATFORM.md), [source map](STRUCTURE.md) and [contributor guidance](AGENTS.md).
 
-## Build
+## Build and verify
 
-The host-toolchain path needs GCC with 32-bit output support, GNU binutils, NASM, and Python 3:
+On a Linux x86-64 host with GCC, GNU binutils, make, NASM, Python 3 and QEMU (see [development setup](docs/DEVELOPMENT.md)):
 
-```bash
+```sh
+make check-tools
+make check
 make
-```
-
-The resulting kernel is `build/kernel.bin`. Generated objects, the user ELF, and the initramfs also stay under `build/`.
-
-To use an i686 cross-toolchain instead:
-
-```bash
-make CROSS=i686-elf-
-```
-
-The Makefile still accepts explicit tool overrides such as `CC=clang`, `LD=ld.lld`, `OBJCOPY=llvm-objcopy`, or `NASM=/path/to/nasm`.
-
-## Run and verify
-
-Install `qemu-system-i386` (usually provided by a `qemu-system-x86` package), then run the automated headless check:
-
-```bash
 make qemu
 ```
 
-That target rebuilds with QEMU verification enabled, boots headlessly, runs the ring-3 demo, and treats the guest's dedicated success code as the only passing result. A 15-second timeout turns a stalled guest into a failed check. The test-only build is cleaned afterward so a later plain `make` cannot accidentally reuse its instrumentation.
+`make check` runs host-side checks without NASM or QEMU. `make` builds the i386 kernel at `build/kernel.bin`. `make qemu` independently rebuilds the instrumented guest and requires the expected QEMU success exit code. These are distinct verification levels.
 
-For the interactive kernel shell, build normally and launch the kernel without the verification flag:
+For the interactive kernel shell:
 
-```bash
+```sh
+make
 ./scripts/qemu.sh -kernel build/kernel.bin -serial stdio
 ```
 
-The launcher never installs packages or changes the host. Set `QEMU_BIN` if the executable is not named `qemu-system-i386`.
+Use `make CROSS=i686-elf-` for an appropriate cross-toolchain. The [CI workflow](.github/workflows/boot-gif.yml) builds, verifies and captures the boot log. No setup script installs software implicitly.
 
-The [boot-preview workflow](.github/workflows/boot-gif.yml) runs the same build and QEMU entrypoints on pushes and pull requests that affect the bootable system, then publishes the boot log and a rendered GIF as workflow artifacts.
+## License and provenance
 
-## Repository map
-
-- `src/arch/i386/` — i386 boot, descriptor tables, interrupts, devices, paging, and syscall entry.
-- `src/kernel/` — shared kernel services, shell, VFS, and user-mode loader.
-- `include/osmosis/` — public subsystem contracts; i386-only interfaces stay under `arch/i386/`.
-- `user/` — the current freestanding ring-3 demo and its linker script.
-- `initramfs/` — source files packed into the generated read-only initramfs.
-- `scripts/` — initramfs generation, QEMU launch, and boot-GIF rendering.
-- `build/linker.ld` — the only tracked file under `build/`; all other build contents are generated.
-- `docs/` — architecture notes, ABI documentation, and roadmaps.
-- `legacy/osmosis_repo/` — frozen historical flat-layout snapshot; not part of the active build.
-
-See [STRUCTURE.md](STRUCTURE.md) for the active tree, [manifesto.md](manifesto.md) for project principles, [docs/ROADMAP.md](docs/ROADMAP.md) for sequencing, [docs/PLATFORM.md](docs/PLATFORM.md) for the architecture horizon, and [AGENTS.md](AGENTS.md) for contributor guidance.
-
-## License
-
-OS/mosis is available under the project-specific [OS/mosis License 1.0](LICENSE).
+Original project work is governed by [OS/mosis License 1.0](LICENSE). Any integrated third-party material retains its applicable notices and license terms; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The repository's earlier implementation is available through Git history instead of a duplicated working-tree snapshot.
