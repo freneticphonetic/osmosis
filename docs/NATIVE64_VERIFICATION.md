@@ -1,5 +1,7 @@
 # Native modernization verification
 
+Historical v0.3.0 record. For current results see [v0.4.0 interactive verification](INTERACTIVE_VERIFICATION.md).
+
 2026-12-23; based on merged Plan I commit `7c4ce89`. Verification executed locally using GCC/GNU binutils, NASM 2.16.03, and QEMU 10.0.13 (Debian 13 amd64 packages downloaded via signed APT indexes, extracted to the workspace without root). QEMU TCG, 128 MiB RAM, single processor, PC machine default. No physical hardware boot or throughput benchmarking performed.
 
 ## Actual runs

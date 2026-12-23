@@ -1,0 +1,132 @@
+OS/mosis native x86-64 long mode
+boot magic 0x000000002badb002 info 0x0000000000009500
+map flags 0x000000000000024f map 0x0000000000009000 length 168
+PMM64 free pages: 32369
+heap: aligned allocation, split/coalesce, multipage and reclaim PASS
+truncated ELF rejected; loader test pages reclaimed
+OS/mosis native userspace shell
+Commands: help, ls, cat PATH, echo TEXT, selftest, run /bin/PROGRAM [ARG], exit
+osmosis> help
+Commands: help, ls, cat PATH, echo TEXT, selftest, run /bin/PROGRAM [ARG], exit
+osmosis> ls
+/bin/task1
+/bin/task2
+/bin/task3
+/bin/shell
+/bin/ls
+/bin/cat
+/bin/echo
+/bin/trap
+/bin/orphan
+/bin/quiet
+/bin/selftest
+/test/bad-elf
+/init/hello.txt
+exit PID 2 status 0
+status 0
+osmosis> cat /init/hello.txt
+hello from initramfs
+exit PID 3 status 0
+status 0
+osmosis> echo actual ring-3 utility
+actual ring-3 utility
+exit PID 4 status 0
+status 0
+osmosis> run /bin/echo native argument
+native argument
+exit PID 5 status 0
+status 0
+osmosis> doesnotexist
+cannot launch /bin/doesnotexist: -2
+osmosis> cat /missing
+cat: open failed -2
+exit PID 6 status 1
+status 1
+osmosis> selftest
+task1 descriptor and negative syscall tests passed
+task2 descriptor and negative syscall tests passed
+probing supervisor-only kernel page
+user trap PID 10 vector 14 at 0x0000000000100000 error 0x0000000000000005
+exit PID 10 status 142
+task1 private data preserved
+exit PID 8 status 0
+task2 private data preserved
+exit PID 9 status 0
+user trap PID 11 vector 6
+exit PID 11 status 134
+user trap PID 12 vector 14 at 0x00000000401fb000 error 0x0000000000000004
+exit PID 12 status 142
+user trap PID 13 vector 14 at 0x00000000401fff6f error 0x0000000000000015
+exit PID 13 status 142
+user trap PID 14 vector 14 at 0x0000000040000000 error 0x0000000000000007
+exit PID 14 status 142
+exit PID 15 status 0
+exit PID 16 status 0
+exit PID 17 status 0
+exit PID 18 status 0
+exit PID 19 status 0
+exit PID 20 status 0
+exit PID 21 status 0
+exit PID 22 status 0
+exit PID 23 status 0
+exit PID 24 status 0
+exit PID 25 status 0
+exit PID 26 status 0
+exit PID 27 status 0
+exit PID 28 status 0
+task table exhaustion and reuse PASS
+exit PID 29 status 0
+orphan child completed
+exit PID 30 status 0
+SELFTEST PASS: spawn wait fault recovery descriptors
+exit PID 7 status 0
+status 0
+osmosis> selftest
+task1 descriptor and negative syscall tests passed
+task2 descriptor and negative syscall tests passed
+probing supervisor-only kernel page
+user trap PID 34 vector 14 at 0x0000000000100000 error 0x0000000000000005
+exit PID 34 status 142
+task1 private data preserved
+exit PID 32 status 0
+task2 private data preserved
+exit PID 33 status 0
+user trap PID 35 vector 6
+exit PID 35 status 134
+user trap PID 36 vector 14 at 0x00000000401fb000 error 0x0000000000000004
+exit PID 36 status 142
+user trap PID 37 vector 14 at 0x00000000401fff6f error 0x0000000000000015
+exit PID 37 status 142
+user trap PID 38 vector 14 at 0x0000000040000000 error 0x0000000000000007
+exit PID 38 status 142
+exit PID 39 status 0
+exit PID 40 status 0
+exit PID 41 status 0
+exit PID 42 status 0
+exit PID 43 status 0
+exit PID 44 status 0
+exit PID 45 status 0
+exit PID 46 status 0
+exit PID 47 status 0
+exit PID 48 status 0
+exit PID 49 status 0
+exit PID 50 status 0
+exit PID 51 status 0
+exit PID 52 status 0
+task table exhaustion and reuse PASS
+exit PID 53 status 0
+orphan child completed
+exit PID 54 status 0
+SELFTEST PASS: spawn wait fault recovery descriptors
+exit PID 31 status 0
+status 0
+osmosis> echo survived child faults
+survived child faults
+exit PID 55 status 0
+status 0
+osmosis> exit
+shell exit
+exit PID 1 status 0
+normal exits=45 user faults=10 timer switches=27
+free pages after reap=32369
+OSMOSIS64 PASS

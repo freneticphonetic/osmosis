@@ -17,6 +17,8 @@ struct frame {
     uint64_t vector,error,rip,cs,rflags,rsp,ss;
 };
 void serial_start(void);
+void serial_write(const char *,size_t);
+int serial_get(void);
 void print(const char *);
 void number(uint64_t);
 void hex(uint64_t);
@@ -27,6 +29,8 @@ void cpu_init(void);
 void timer_ack(void);
 void start_user(struct frame *) __attribute__((noreturn));
 void memory_init(uint32_t,uint32_t);
+uintptr_t alloc_pages(size_t);
+void free_pages(uintptr_t,size_t);
 uintptr_t alloc_page(void);
 void free_page(uintptr_t);
 size_t free_count(void);
@@ -41,6 +45,10 @@ int user_range(struct space *,uintptr_t,size_t,int);
 int elf_load(struct space *,const unsigned char *,size_t,uintptr_t *);
 int archive_init(void);
 int archive_find(const char *,const unsigned char **,size_t *);
+int archive_name(unsigned,const char **);
+void *kalloc(size_t);
+void kfree(void *);
+void heap_selftest(void);
 void dispatch(struct frame *);
 void launch(void) __attribute__((noreturn));
 #endif

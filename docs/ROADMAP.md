@@ -19,7 +19,11 @@ Full FreeBSD binary compatibility, broad device support, GUI, SMP, full POSIX, a
 
 ## Plan II progress and remaining work
 
-Implemented and boot-tested: native startup, page ownership, per-process virtual address spaces, static ELF64 loader, timer preemption, three task fixtures, user-buffer validation, read-only archive descriptors, fault probe and full task reclamation. Two pinned FreeBSD libkern imports are integrated. The next coherent milestone should add general fault recovery, process creation/wait, a general heap, interactive native shell and separate utility dispatch; broaden VFS and storage only after interfaces and tests are established. Native remains a self-test target. See [native verification](NATIVE64_VERIFICATION.md).
+Implemented and boot-tested: native startup, page ownership, per-process virtual address spaces, static ELF64 loader, timer preemption, three task fixtures, user-buffer validation, read-only archive descriptors, fault probe and full task reclamation. Two pinned FreeBSD libkern imports are integrated. See [historical native verification](NATIVE64_VERIFICATION.md).
+
+## v0.4.0 — Interactive environment
+
+Implemented and verified: page-backed heap, spawn/wait, general ordinary user-fault recovery, serial ring-3 shell, separately linked utilities, multiple descriptors and archive name enumeration. See [interactive verification](INTERACTIVE_VERIFICATION.md). The next recommended coherent milestone is a hierarchical VFS and persistent storage, terminal/descriptor improvements, a general userspace runtime and stronger kernel protections. The native architecture is interactive but remains a development OS, not a daily driver.
 
 ## Separate FreeBSD-derived OS
 

@@ -4,7 +4,9 @@ static inline uint8_t in(uint16_t p){uint8_t v;__asm__ volatile("inb %1,%0":"=a"
 static void io_wait(void){out(0x80,0);}
 void serial_start(void){out(0x3f9,0);out(0x3fb,0x80);out(0x3f8,1);out(0x3f9,0);out(0x3fb,3);out(0x3fa,0xc7);out(0x3fc,3);}
 static void put(char c){while(!(in(0x3fd)&0x20)){} out(0x3f8,c);}
-void print(const char *s){while(*s){if(*s=='\n')put('\r');put(*s++);}}
+void serial_write(const char *s,size_t n){while(n--){if(*s=='\n')put('\r');put(*s++);}}
+int serial_get(void){return (in(0x3fd)&1)?in(0x3f8):-1;}
+void print(const char *s){while(*s)serial_write(s++,1);}
 void number(uint64_t n){char s[21];unsigned i=0;do{s[i++]=(char)('0'+n%10);n/=10;}while(n);while(i)put(s[--i]);}
 void hex(uint64_t n){print("0x");for(int i=60;i>=0;i-=4)put("0123456789abcdef"[(n>>i)&15]);}
 _Noreturn void stop(int ok){print(ok?"OSMOSIS64 PASS\n":"OSMOSIS64 FAIL\n");uint32_t v=ok?0x10:0x11;__asm__ volatile("outl %0,%1"::"a"(v),"Nd"((uint16_t)0xf4));for(;;)__asm__ volatile("cli; hlt");}

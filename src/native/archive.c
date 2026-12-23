@@ -30,3 +30,8 @@ int archive_find(const char *path,const unsigned char **data,size_t *size){
     }
     return 0;
 }
+
+int archive_name(unsigned i,const char **name){
+    if(i>=count)return 0;
+    *name=nodes[i].name;return 1;
+}
