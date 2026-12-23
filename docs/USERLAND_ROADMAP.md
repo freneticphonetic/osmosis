@@ -2,16 +2,14 @@
 
 ## Current
 
-The native self-test executes three statically linked ELF64 programs from an embedded read-only archive in separate page tables. The two successful tasks have private data, independent descriptors, timer preemption and explicit yield. The third task probes supervisor-page protection. All tasks are reaped; the kernel then exits the emulator. The original i386 synchronous demo is documented in [SYSCALLS.md](SYSCALLS.md).
+Native x86-64 boots directly into a ring-3 serial shell. Launch and wait for separate static ELF64 programs from the archive. The page-backed kernel heap, timer scheduling, distinct address spaces, per-task descriptors, and ordinary child fault recovery are exercised by repeated shell-driven integration tests. See [native architecture](NATIVE64.md). The original synchronous i386 demo remains documented in [SYSCALLS.md](SYSCALLS.md).
 
-The native API is not yet a shell or general process runtime. See [native architecture](NATIVE64.md).
+## Next coherent milestone
 
-## Next
+- Broaden VFS to hierarchical directories and explicit mount/device interfaces; establish a block-device abstraction and persistent writable storage using appropriately licensed mature components where viable.
+- Separate a real terminal/input service from the serial debug console and support stdin/stdout descriptor inheritance, pipes and arguments beyond one raw string.
+- Add a more general userspace runtime, process environment, init and shutdown lifecycle.
+- Improve native kernel memory protection and driver infrastructure; qualify hardware/UEFI boot.
+- Build tests for persistence across reboots, malformed storage input, hardware failure and userland recovery.
 
-- General process launch, wait and fault recovery, with a documented executable and stack ABI.
-- Actual userspace shell with input and independently loaded utilities.
-- General descriptor tables and filesystem operations, including errors, permissions and lifetime.
-- A freestanding userspace support library and established source reuse where appropriate.
-- Reproducible boot-to-shell and multi-process failure tests.
-
-Writable persistent storage, networking, advanced drivers, POSIX compatibility and a graphical environment are future engineering decisions, not current release claims.
+Networking, broad hardware support, full POSIX compatibility and a graphical environment remain future engineering decisions, not current release claims.

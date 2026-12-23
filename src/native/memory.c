@@ -36,8 +36,30 @@ void memory_init(uint32_t magic,uint32_t addr){
     for(size_t i=0;i<FRAMES;i++)if(states[i]==1)available++;
     print("PMM64 free pages: ");number(available);print("\n");
 }
-uintptr_t alloc_page(void){for(size_t i=0;i<FRAMES;i++)if(states[i]==1){states[i]=2;available--;zero((void *)(i*PAGE),PAGE);return i*PAGE;}return 0;}
-void free_page(uintptr_t p){if(p%PAGE||p>=LIMIT||states[p/PAGE]!=2){print("invalid page release\n");stop(0);}zero((void *)p,PAGE);states[p/PAGE]=1;available++;}
+uintptr_t alloc_pages(size_t n){
+    if(!n||n>available)return 0;
+    size_t run=0;
+    for(size_t i=0;i<FRAMES;i++){
+        if(states[i]!=1){run=0;continue;}
+        if(++run==n){
+            size_t first=i+1-n;
+            for(size_t j=first;j<=i;j++)states[j]=2;
+            available-=n;
+            zero((void *)(first*PAGE),n*PAGE);
+            return first*PAGE;
+        }
+    }
+    return 0;
+}
+void free_pages(uintptr_t p,size_t n){
+    if(!n||p%PAGE||p>=LIMIT||n>(LIMIT-p)/PAGE){print("invalid page release\n");stop(0);}
+    for(size_t i=0;i<n;i++)if(states[p/PAGE+i]!=2){print("invalid page release\n");stop(0);}
+    zero((void *)p,n*PAGE);
+    for(size_t i=0;i<n;i++)states[p/PAGE+i]=1;
+    available+=n;
+}
+uintptr_t alloc_page(void){return alloc_pages(1);}
+void free_page(uintptr_t p){free_pages(p,1);}
 size_t free_count(void){return available;}
 int space_init(struct space *s){
     zero(s,sizeof *s);

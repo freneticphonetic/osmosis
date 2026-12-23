@@ -23,4 +23,4 @@ Maintain an independent, coherent operating system where user agency, correctnes
 
 ## Current baseline
 
-Native x86-64 and the i386 regression target coexist. Native builds include independently mapped ELF64 tasks, timer round-robin scheduling, read-only archive descriptors and two FreeBSD libkern imports. The self-test is not an interactive workstation. Consult `docs/NATIVE64.md` and the verification record. No GitHub Actions workflow: run explicit local verification and capture the status and output. Do not equate code compilation or a successful serial message alone with boot success.
+Native x86-64 and the i386 regression target coexist. Native builds include independently mapped ELF64 tasks, timer round-robin scheduling, read-only archive descriptors, a page-backed heap, spawn/wait and an interactive serial shell. Four pinned libkern imports support the implementation. This is not a daily-driver workstation. Consult `docs/NATIVE64.md` and the verification record. No GitHub Actions workflow: run explicit local verification and capture the status and output. Do not equate code compilation or a successful serial message alone with boot success.

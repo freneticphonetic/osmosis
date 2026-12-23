@@ -1,100 +1,203 @@
 #include "osmosis/native/kernel.h"
 #include "osmosis/native/abi.h"
 #include <sys/libkern.h>
-#define NTASK 3
-struct task {struct space vm;struct frame regs;int alive, pid, fd;size_t offset, file_size;const unsigned char *file_data;};
-static struct task tasks[NTASK];
-static unsigned current, completed, faults, preemptions;
+
+#define NTASK 16
+enum task_state { RUNNABLE, WAITING, ZOMBIE };
+struct file {const unsigned char *data;size_t size,offset;int used;};
+struct task {
+    struct space vm;
+    struct frame regs;
+    enum task_state state;
+    int pid,parent,waiting_for,status;
+    struct file files[OS_FD_MAX];
+};
+static struct task *tasks[NTASK];
+static unsigned current;
+static int next_pid=1,root_status=-1;
 static size_t initial_free;
+static unsigned normal_exits,faults,timer_switches;
+
 static void fail(const char *s){print(s);print("\n");stop(0);}
-static void make_task(unsigned i,const char *name){
-    struct task *t=&tasks[i];uintptr_t ip;
-    const unsigned char *start;size_t size;
-    if(!archive_find(name,&start,&size))fail("task file missing");
-    if(!space_init(&t->vm))fail("space allocation failed");
-    if(!elf_load(&t->vm,start,size,&ip)){space_destroy(&t->vm);fail("ELF64 load failed");}
-    t->pid=i+1;t->alive=1;t->regs=(struct frame){.rip=ip,.cs=0x23,.ss=0x1b,.rflags=0x202,.rsp=USER_END-8};
+static int slot_for(int pid){
+    for(unsigned i=0;i<NTASK;i++)if(tasks[i]&&tasks[i]->pid==pid)return (int)i;
+    return -1;
 }
-static void schedule(struct frame *f,int dead,int preempt){
-    unsigned old=current;struct task *t=&tasks[old];
-    if(!dead)t->regs=*f;
+static void reap(unsigned slot){kfree(tasks[slot]);tasks[slot]=NULL;}
+static int make_task(int parent,const char *name,const char *arg){
+    unsigned slot=0;
+    while(slot<NTASK&&tasks[slot])slot++;
+    if(slot==NTASK||next_pid==2147483647)return -11;
+    const unsigned char *data;size_t size;uintptr_t ip;
+    if(!archive_find(name,&data,&size))return -2;
+    struct task *t=kalloc(sizeof *t);
+    if(!t)return -12;
+    if(!space_init(&t->vm)){kfree(t);return -12;}
+    if(!elf_load(&t->vm,data,size,&ip)){space_destroy(&t->vm);kfree(t);return -8;}
+    /* Argument string occupies the top of the mapped user stack, with room
+       below it for the ABI-aligned C entry stack and a null return address. */
+    uintptr_t arg_va=USER_END-OS_ARG_MAX;
+    size_t len=strnlen(arg,OS_ARG_MAX);
+    if(len==OS_ARG_MAX){space_destroy(&t->vm);kfree(t);return -22;}
+    if(strlcpy((void *)space_address(&t->vm,arg_va),arg,OS_ARG_MAX)>=OS_ARG_MAX){space_destroy(&t->vm);kfree(t);return -22;}
+    t->pid=next_pid++;t->parent=parent;t->state=RUNNABLE;
+    t->regs=(struct frame){.rip=ip,.cs=0x23,.ss=0x1b,.rflags=0x202,
+                           .rsp=arg_va-8,.rdi=arg_va};
+    tasks[slot]=t;
+    return t->pid;
+}
+static void schedule(struct frame *f,int save,int timer){
+    unsigned old=current;
+    if(save)tasks[old]->regs=*f;
     for(unsigned step=1;step<=NTASK;step++){
         unsigned n=(old+step)%NTASK;
-        if(tasks[n].alive){
-            current=n;switch_root(tasks[n].vm.root);
-            if(dead)space_destroy(&t->vm);
-            if(preempt&&n!=old)preemptions++;
-            *f=tasks[n].regs;return;
+        if(tasks[n]&&tasks[n]->state==RUNNABLE){
+            current=n;switch_root(tasks[n]->vm.root);
+            if(timer&&old!=n)timer_switches++;
+            *f=tasks[n]->regs;return;
         }
     }
-    switch_root((uintptr_t)boot_pml4);if(dead)space_destroy(&t->vm);
-    print("tasks complete=");number(completed);print(" expected faults=");number(faults);print(" timer switches=");number(preemptions);print("\n");
+    /* A blocked parent can only wait on its own child; with no runnable
+       descendants, remaining tasks would indicate a scheduler invariant bug. */
+    for(unsigned i=0;i<NTASK;i++)if(tasks[i])fail("scheduler deadlock");
+    print("normal exits=");number(normal_exits);print(" user faults=");number(faults);
+    print(" timer switches=");number(timer_switches);print("\n");
     print("free pages after reap=");number(free_count());print("\n");
-    stop(completed==2&&faults==1&&preemptions>0&&free_count()==initial_free);
+    stop(root_status==0&&free_count()==initial_free);
 }
-static uint64_t syscall(struct task *t,struct frame *f){
-    uintptr_t p=f->rsi;size_t n=f->rdx;
+static void finish(struct frame *f,int status,int fault){
+    unsigned slot=current;struct task *t=tasks[slot];
+    int pid=t->pid,parent=t->parent;
+    print("exit PID ");number(pid);print(" status ");number(status);print("\n");
+    if(fault)faults++;else normal_exits++;
+    if(pid==1)root_status=status;
+    switch_root((uintptr_t)boot_pml4);
+    space_destroy(&t->vm);t->state=ZOMBIE;t->status=status;
+    /* Orphaned descendants are independent; auto-reap them on exit. */
+    for(unsigned i=0;i<NTASK;i++)if(tasks[i]&&tasks[i]->parent==pid){
+        tasks[i]->parent=0;
+        if(tasks[i]->state==ZOMBIE)reap(i);
+    }
+    int p=slot_for(parent);
+    if(p<0)reap(slot);
+    else if(tasks[p]->state==WAITING&&tasks[p]->waiting_for==pid){
+        tasks[p]->regs.rax=(uint64_t)status;
+        tasks[p]->state=RUNNABLE;
+        tasks[p]->waiting_for=0;
+        reap(slot);
+    }
+    schedule(f,0,0);
+}
+static int user_string(struct task *t,uintptr_t addr,char *dst,size_t cap){
+    for(size_t i=0;i<cap;i++){
+        if(addr>UINTPTR_MAX-i||!user_range(&t->vm,addr+i,1,0))return -14;
+        dst[i]=*(const char *)(addr+i);
+        if(!dst[i])return 0;
+    }
+    return -36;
+}
+static int64_t syscall(struct task *t,struct frame *f){
+    uintptr_t p=f->rsi;size_t n=f->rdx;uint64_t fd=f->rdi;
     switch(f->rax){
     case OS_GETPID:return t->pid;
     case OS_WRITE:
-        if(f->rdi!=1)return -9;
+        if(fd!=1&&fd!=2)return -9;
         if(n>4096||!user_range(&t->vm,p,n,0))return -14;
-        for(size_t i=0;i<n;i++){char s[2]={((char *)p)[i],0};print(s);}
-        return n;
+        serial_write((const char *)p,n);return n;
     case OS_OPEN:{
-        uintptr_t path=f->rdi;char name[32];
-        for(size_t i=0;i<sizeof name;i++){
-            if(path>UINTPTR_MAX-i||!user_range(&t->vm,path+i,1,0))return -14;
-            name[i]=*(const char *)(path+i);
-            if(!name[i]){
-                if(t->fd)return -24;
-                if(name[0]!='/'||!archive_find(name+1,&t->file_data,&t->file_size))return -2;
-                t->fd=1;t->offset=0;return 3;
-            }
-        }return -22;}
+        char name[OS_PATH_MAX];int rc=user_string(t,fd,name,sizeof name);
+        if(rc)return rc;
+        const unsigned char *data;size_t size;
+        if(name[0]!='/'||!archive_find(name+1,&data,&size))return -2;
+        for(unsigned i=3;i<OS_FD_MAX;i++)if(!t->files[i].used){
+            t->files[i]=(struct file){.data=data,.size=size,.used=1};
+            return i;
+        }
+        return -24;
+    }
     case OS_READ:
-        if(f->rdi!=3||!t->fd)return -9;
-        if(n>t->file_size-t->offset)n=t->file_size-t->offset;
-        if(!user_range(&t->vm,p,n,1))return -14;
-        copy((void *)p,t->file_data+t->offset,n);t->offset+=n;return n;
-    case OS_CLOSE:if(f->rdi!=3||!t->fd)return -9;t->fd=0;return 0;
+        if(n>4096)return -22;
+        if(fd==0){
+            if(t->pid!=1)return -9;
+            if(!user_range(&t->vm,p,n,1))return -14;
+            size_t i=0;int c;
+            while(i<n&&(c=serial_get())>=0)((char *)p)[i++]=(char)c;
+            return i||!n?(int64_t)i:-11;
+        }
+        if(fd<3||fd>=OS_FD_MAX||!t->files[fd].used)return -9;
+        {
+            struct file *file=&t->files[fd];
+            if(n>file->size-file->offset)n=file->size-file->offset;
+            if(!user_range(&t->vm,p,n,1))return -14;
+            copy((void *)p,file->data+file->offset,n);file->offset+=n;return n;
+        }
+    case OS_CLOSE:
+        if(fd<3||fd>=OS_FD_MAX||!t->files[fd].used)return -9;
+        t->files[fd]=(struct file){0};return 0;
+    case OS_SPAWN:{
+        char path[OS_PATH_MAX],arg[OS_ARG_MAX];int rc=user_string(t,fd,path,sizeof path);
+        if(rc)return rc;
+        if(p){rc=user_string(t,p,arg,sizeof arg);if(rc)return rc;}else arg[0]=0;
+        if(path[0]!='/')return -2;
+        return make_task(t->pid,path+1,arg);
+    }
+    case OS_READDIR:{
+        const char *name;
+        if(fd>UINT32_MAX||!archive_name((unsigned)fd,&name))return 0;
+        size_t len=strnlen(name,OS_PATH_MAX);
+        if(n<len+1)return -22;
+        if(!user_range(&t->vm,p,len+1,1))return -14;
+        copy((void *)p,name,len+1);return (int64_t)len;
+    }
     default:return -38;
     }
 }
 void dispatch(struct frame *f){
+    if((f->cs&3)!=3&&f->vector==32){timer_ack();return;}
     if((f->cs&3)!=3){print("kernel trap ");number(f->vector);print(" rip=");hex(f->rip);print("\n");stop(0);}
-    struct task *t=&tasks[current];
-    if(f->vector==32){timer_ack();schedule(f,0,1);return;}
+    struct task *t=tasks[current];
+    if(f->vector==32){timer_ack();schedule(f,1,1);return;}
     if(f->vector==128){
-        if(f->rax==OS_YIELD){f->rax=0;schedule(f,0,0);return;}
-        if(f->rax==OS_EXIT){
-            print("exit PID ");number(t->pid);print(" status ");number(f->rdi);print("\n");
-            if(t->pid==3||f->rdi)fail("unexpected exit");
-            completed++;t->alive=0;schedule(f,1,0);return;
+        if(f->rax==OS_YIELD){
+            f->rax=0;
+            int other=0;
+            for(unsigned i=0;i<NTASK;i++)if(i!=current&&tasks[i]&&tasks[i]->state==RUNNABLE){other=1;break;}
+            /* For a lone polling shell, sleep until the next PIT tick instead
+               of spinning continuously. Nested timer IRQ only acknowledges. */
+            if(!other)__asm__ volatile("sti; hlt; cli":::"memory");
+            schedule(f,1,0);return;
         }
-        f->rax=syscall(t,f);return;
+        if(f->rax==OS_EXIT){finish(f,(int)(f->rdi&255),0);return;}
+        if(f->rax==OS_WAIT){
+            int child=f->rdi<=2147483647?slot_for((int)f->rdi):-1;
+            if(child<0||tasks[child]->parent!=t->pid){f->rax=(uint64_t)-10;return;}
+            if(tasks[child]->state==ZOMBIE){
+                f->rax=tasks[child]->status;reap((unsigned)child);return;
+            }
+            t->waiting_for=tasks[child]->pid;t->state=WAITING;schedule(f,1,0);return;
+        }
+        f->rax=(uint64_t)syscall(t,f);return;
     }
-    if(f->vector==14&&t->pid==3){
-        uintptr_t cr2;__asm__ volatile("mov %%cr2,%0":"=r"(cr2));
-        print("user page fault PID 3 at ");hex(cr2);print(" error ");hex(f->error);print("\n");
-        if(cr2!=0x100000||(f->error&7)!=5)fail("unexpected fault");
-        faults++;t->alive=0;schedule(f,1,0);return;
+    /* Any ring-3 CPU exception terminates that process instead of the kernel. */
+    if(f->vector<32&&f->vector!=2&&f->vector!=8&&f->vector!=18){
+        print("user trap PID ");number(t->pid);print(" vector ");number(f->vector);
+        if(f->vector==14){uintptr_t addr;__asm__ volatile("mov %%cr2,%0":"=r"(addr));print(" at ");hex(addr);print(" error ");hex(f->error);}
+        print("\n");finish(f,128+(int)f->vector,1);return;
     }
-    print("unexpected user trap ");number(f->vector);print(" rip=");hex(f->rip);print("\n");stop(0);
+    fail("unexpected interrupt");
 }
 void launch(void){
     initial_free=free_count();
     if(!archive_init())fail("native archive invalid");
+    heap_selftest();
     const unsigned char *sample;size_t size;uintptr_t entry;struct space test;
-    if(!archive_find("bin/task1",&sample,&size)||!space_init(&test))fail("loader test setup");
+    if(!archive_find("bin/shell",&sample,&size)||!space_init(&test))fail("loader test setup");
     if(elf_load(&test,sample,16,&entry))fail("truncated ELF accepted");
     space_destroy(&test);
     if(free_count()!=initial_free)fail("loader test leaked");
     print("truncated ELF rejected; loader test pages reclaimed\n");
-    make_task(0,"bin/task1");make_task(1,"bin/task2");make_task(2,"bin/task3");
-    if(space_address(&tasks[0].vm,USER_BASE)==space_address(&tasks[1].vm,USER_BASE))fail("shared user page");
-    print("three ELF64 tasks, distinct page tables, guard pages and NX\n");
-    switch_root(tasks[0].vm.root);start_user(&tasks[0].regs);
+    if(make_task(0,"bin/shell","")!=1)fail("shell launch failed");
+    switch_root(tasks[0]->vm.root);start_user(&tasks[0]->regs);
 }
 void kernel64_main(uint32_t magic,uint32_t info){
     serial_start();print("OS/mosis native x86-64 long mode\n");
