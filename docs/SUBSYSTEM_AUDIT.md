@@ -1,5 +1,7 @@
 # Active implementation audit
 
+Historical pre-modernization audit. See [native architecture](NATIVE64.md) for the newly implemented path.
+
 Scope: source inspection of baseline `8d0e5f97ddf072060e1003f4e98793c38bbcd91c`, not a runtime or security certification. The rehabilitation leaves the active kernel source intact. Dispositions describe prioritized future work, not blanket instructions to discard existing code.
 
 ## Retain
@@ -29,7 +31,7 @@ Scope: source inspection of baseline `8d0e5f97ddf072060e1003f4e98793c38bbcd91c`,
 ## Remove from the active tree
 
 - The duplicate historical `legacy/osmosis_repo` source and documents. They remain available in Git history at the preserved baseline; no history rewrite.
-- The tracked generated boot GIF; regenerate as a CI artifact. The rendering script remains.
+- The tracked generated boot GIF; regenerate as a local build artifact. The rendering script remains.
 - Historical requirements for hand-authored-only implementations and artificially restricted increments. Replace with provenance, technical fit and evidence-based acceptance criteria.
 
 ## Plan II investigation gates

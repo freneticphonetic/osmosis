@@ -1,16 +1,17 @@
-# Development and verification
+# Local development and verification
 
-The currently supported build is a freestanding i386 kernel using an x86 Linux host or compatible cross-toolchain. Install these tools yourself on Debian/Ubuntu: `sudo apt-get install build-essential binutils gcc-multilib nasm python3 qemu-system-x86 python3-pil` (Pillow is only needed for boot GIF rendering). On other systems use equivalent packages. No project command implicitly installs packages. QEMU can run the boot test without hardware acceleration.
+Use GCC, binutils, make, NASM, Python 3 and QEMU on an x86-64 Linux host. Debian/Ubuntu example: `sudo apt-get install build-essential binutils gcc-multilib nasm python3 qemu-system-x86`. Pillow is optional for the historical GIF renderer. Project commands do not install packages automatically. QEMU runs without hardware acceleration.
 
 ```sh
-make check-tools  # full build and emulator dependency check
-make check        # compile all C objects; link ELF32 demo; verify initramfs
-make              # assemble and link complete kernel
-make qemu         # instrumented rebuild, boot, exit code 33 required
+make native      # build native ELF64 kernel, ELF64 programs and archive
+make qemu64      # capture serial log, require marker and exit code 33
+make check       # host-only i386 artifact checks
+make check-tools # legacy full-build tool check
+make qemu        # complete i386 boot regression
 ```
 
-`make check` uses a temporary directory, never modifies build outputs, and fails on an unexpected ELF or initramfs structure. It is intentionally independent of NASM and QEMU; it cannot certify the kernel boots. `make qemu` uses a 15-second timeout by default (`QEMU_TIMEOUT` is adjustable). Set `QEMU_BIN=qemu-system-x86_64` for an alternate emulator. A missing tool is not a passing test.
+Use `CC64`, `LD64`, `OBJCOPY64`, and `QEMU64` to choose native tools. The i386 build accepts `CROSS=i686-elf-` and the original overrides. Use `QEMU_BIN=qemu-system-x86_64` for the i386 launcher if needed. `make native-clean` resets only native output; `make clean` resets legacy output.
 
-For interactive use, run `make` then `./scripts/qemu.sh -kernel build/kernel.bin -serial stdio`. The shell is a kernel diagnostic shell; serial output mirrors diagnostics, while keyboard input is PS/2. A graphical QEMU window is normally needed for interactive keyboard input.
+The local native runner captures output at `build/native/boot.log`, checks both the terminal marker and real QEMU exit status, and fails on timeout. The i386 runner prints to the terminal; use `set -o pipefail; make qemu 2>&1 | tee /tmp/osmosis-i386.log` in Bash to retain the transcript while preserving status. Do not use QEMU's `-no-shutdown` with the debug-exit test: QEMU 10 honors that option by not exiting after the guest requests shutdown.
 
-CI runs the same host checks, full build and boot verification, followed by a generated preview artifact. Retain the boot log even on failure. For cross compilation use `make CROSS=i686-elf-` or explicit `CC`, `LD`, `OBJCOPY`, `NASM`, `PYTHON` overrides. Any changes to these build rules must be verified against the actual target, not inferred from source alone.
+The automated GitHub workflow has been removed by project-owner direction; explicit local verification replaces it. Retain evidence in the verification record when making release claims. No CI result is inferred from compilation alone.

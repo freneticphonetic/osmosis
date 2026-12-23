@@ -1,17 +1,17 @@
-# Userland development
+# Userland roadmap
 
-## Implemented baseline
+## Current
 
-One ELF32 demo in the current page directory, a dedicated ring-0 return stack and three `int 0x80` calls: `write`, `exit`, `getpid`. There is no real process table, scheduler, descriptor table, libc or persistent filesystem. `SYSCALLS.md` records the exact existing ABI.
+The native self-test executes three statically linked ELF64 programs from an embedded read-only archive in separate page tables. The two successful tasks have private data, independent descriptors, timer preemption and explicit yield. The third task probes supervisor-page protection. All tasks are reaped; the kernel then exits the emulator. The original i386 synchronous demo is documented in [SYSCALLS.md](SYSCALLS.md).
 
-## Next operating environment
+The native API is not yet a shell or general process runtime. See [native architecture](NATIVE64.md).
 
-Design the native x86-64 ABI, loader, address-space ownership, scheduler and teardown together. Investigate POSIX-shaped interfaces and FreeBSD conventions without implying binary compatibility. Adopt established source when dependencies and licensing fit. A coherent initial userspace should support:
+## Next
 
-- Independent programs with isolated memory and per-process kernel stacks.
-- Process creation, scheduling, termination and reaping; document spawn or fork/exec choice.
-- Descriptor-backed standard streams, file open/read/write/close where supported, executable lookup and robust failure codes.
-- A real userspace shell and separately linked utilities. Redirection, pipes and signals should follow actual tested requirements, not compile-only placeholders.
-- A reproducible boot-to-shell path with fixtures, negative tests and resource accounting.
+- General process launch, wait and fault recovery, with a documented executable and stack ABI.
+- Actual userspace shell with input and independently loaded utilities.
+- General descriptor tables and filesystem operations, including errors, permissions and lifetime.
+- A freestanding userspace support library and established source reuse where appropriate.
+- Reproducible boot-to-shell and multi-process failure tests.
 
-Persistent storage, terminal job control and a richer shell such as zsh are future capabilities, not compulsory for the initial modernization release. The previous 32-bit demo remains a regression comparison until the replacement is verified.
+Writable persistent storage, networking, advanced drivers, POSIX compatibility and a graphical environment are future engineering decisions, not current release claims.

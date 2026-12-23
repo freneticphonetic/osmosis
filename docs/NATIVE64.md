@@ -1,0 +1,14 @@
+# Native x86-64 development kernel
+
+The native implementation lives in `src/arch/x86_64/` and `src/native/`. Its ABI is independent of the i386 demo.
+
+- **Boot:** Multiboot 1 starts in protected mode; the GNU assembler trampoline checks long mode and NX, builds four-level paging, enables PAE, EFER.LME/NXE and CR0.PG/WP, loads a 64-bit GDT and calls native C. The linked kernel is ELF64. The low-address ELF32 container is only to satisfy QEMU's Multiboot loader; it contains the same machine code and load segments.
+- **CPU:** single CPU, IDT exception handlers, DPL3 interrupt gate, 64-bit TSS kernel stack, PIT/PIC timer at approximately 100 Hz. Only the timer IRQ is enabled. No FPU/SIMD context, SMP, APIC, EFI or hardware boot qualification. The bootstrap identity map is supervisor-only but has writable/executable 2 MiB kernel pages; kernel W^X remains open.
+- **Memory:** Multiboot map, actual usable frames below 1 GiB, explicit reserved/free/allocated state, rejected invalid frees, zero-on-allocation and release. Reserve kernel and boot structures; boot modules rejected. Every task has distinct page tables and 4 KiB user pages in a 2 MiB virtual window at 0x40000000; NX on non-executable pages, W^X for loadable segments and stack guard. The simple allocator has a linear scan and no general heap.
+- **ELF:** bounded static ELF64 loader, validates identity, machine, header metadata, program bounds, segment overlap, entry and W^X. Only page-aligned PT_LOAD segments accepted. No dynamic linking, relocations, ASLR or general POSIX process launch.
+- **Tasks:** three embedded test executables loaded from the archive; one shared supervisor interrupt stack, per-task register snapshots and CR3 switching, timer round-robin and explicit yield, exits and reaping. The supervisor page fault probe is deliberately expected for PID 3; other exceptions currently fail the diagnostic test rather than provide general process fault recovery. No spawn, wait, priorities or general process lifecycle API.
+- **Archive:** existing binary archive format, validated bounded path list, read-only open/read/close with per-task offset and one open file descriptor, stdout serial. Not a general mountable VFS.
+- **ABI:** `int 0x80` in 64-bit mode: RAX number and result; RDI, RSI, RDX arguments. Calls: 0 write, 1 exit, 2 getpid, 3 yield, 4 open, 5 read, 6 close. Negative errno returned for invalid pointers, descriptors, unsupported calls and missing paths. No Linux or FreeBSD binary compatibility is implied.
+- **Verification:** `make qemu64` requires two successful task exits, expected user-protection fault, timer switches and full frame reclamation, then both the PASS marker and QEMU exit 33. The guest is intentionally a self-test kernel and halts/exits after completion, not an interactive shell.
+
+The original i386 build remains the backwards regression path. The modernization is a substantial new foundation, not a completed workstation release.

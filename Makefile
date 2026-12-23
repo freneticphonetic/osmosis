@@ -124,7 +124,7 @@ qemu: clean $(KERNEL_BIN)
 	@set +e; \
 	trap 'rm -rf $(GENERATED_PATHS)' EXIT; \
 	$(QEMU_TIMEOUT_BIN) $(QEMU_TIMEOUT) $(QEMU) \
-		-kernel $(KERNEL_BIN) -display none -serial stdio -no-reboot -no-shutdown \
+		-kernel $(KERNEL_BIN) -display none -serial stdio -no-reboot \
 		-device isa-debug-exit,iobase=0xf4,iosize=0x04; \
 	status=$$?; \
 	[ $$status -eq 33 ]
@@ -133,3 +133,5 @@ qemu: clean $(KERNEL_BIN)
 
 .NOTPARALLEL: qemu
 .PHONY: all clean qemu check check-tools
+
+include native.mk

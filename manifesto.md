@@ -30,4 +30,4 @@ The operating environment should prioritize the user's ability to inspect, confi
 
 ## Truthful lineage and progress
 
-Distinguish what runs, what is documented, what is planned and what was actually verified. Describe source lineage by evidence: independent implementation, influence, direct import, adaptation or external dependency. The existing i386 kernel is a foundation, not a permanent ceiling. Native x86-64 and mature upstream components are the next development direction; the separate FreeBSD-derived OS is complementary, not a replacement for this project.
+Distinguish what runs, what is documented, what is planned and what was actually verified. Describe source lineage by evidence: independent implementation, influence, direct import, adaptation or external dependency. The original i386 kernel provided the foundation; the native x86-64 implementation and selected mature upstream components now advance it; the separate FreeBSD-derived OS is complementary, not a replacement for this project.
