@@ -1,0 +1,17 @@
+OS/mosis native x86-64 long mode
+boot magic 0x000000002badb002 info 0x0000000000009500
+map flags 0x000000000000024f map 0x0000000000009000 length 168
+PMM64 free pages: 32383
+truncated ELF rejected; loader test pages reclaimed
+three ELF64 tasks, distinct page tables, guard pages and NX
+PID 2: descriptor and negative syscall tests passed
+PID 3: probing supervisor-only kernel page
+user page fault PID 3 at 0x0000000000100000 error 0x0000000000000005
+PID 1: descriptor and negative syscall tests passed
+PID 2: private data preserved
+exit PID 2 status 0
+PID 1: private data preserved
+exit PID 1 status 0
+tasks complete=2 expected faults=1 timer switches=14
+free pages after reap=32383
+OSMOSIS64 PASS

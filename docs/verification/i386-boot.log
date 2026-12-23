@@ -1,0 +1,28 @@
+Welcome to OS/mosis.
+System Integrity: Online
+
+Kernel Version: 0.1
+Mode: 32-bit Protected
+VGA Buffer: 0xB8000
+Memory map (6 entries):
+  [0] base=0x0 length=0x9FC00 bytes type=usable (1)
+  [1] base=0x9FC00 length=0x400 bytes type=reserved (2)
+  [2] base=0xF0000 length=0x10000 bytes type=reserved (2)
+  [3] base=0x100000 length=0x7EE0000 bytes type=usable (1)
+  [4] base=0x7FE0000 length=0x20000 bytes type=reserved (2)
+  [5] base=0xFFFC0000 length=0x40000 bytes type=reserved (2)
+IRQ routing: PIC remapped to 32-47
+Keyboard: PS/2 set 1 (IRQ1)
+PMM: 32736 frames (130944 KiB) detected, 32430 frames free.
+Paging: enabled, identity-mapped 0x4000000 bytes (16384 pages, 16 tables).
+TSS: esp0=0x131080 ss0=0x10 selector=0x28
+Syscall: int 0x80 registered (DPL=3).
+VFS: mounted read-only initramfs with 2 files.
+Timer heartbeat detected (6 ticks, delta=6, stalled=0).
+userland: launching demo @0x800003C (stack=0x80FC000-0x8100000)
+hello from userland
+userland: demo exited with code 0
+User mode demo completed (exit=0).
+
+"Correctness First, Clarity Always."
+Boot verification passed; exiting via QEMU debug port.

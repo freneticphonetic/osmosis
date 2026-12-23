@@ -56,7 +56,7 @@ def main():
     flags = shlex.split(args.cflags)
     with tempfile.TemporaryDirectory(prefix="osmosis-check-") as tmp:
         temp = Path(tmp)
-        sources = sorted(Path("src").rglob("*.c"))
+        sources = sorted(list(Path("src/kernel").rglob("*.c")) + list(Path("src/arch/i386").rglob("*.c")))
         require(bool(sources), "no kernel C sources found")
         for i, source in enumerate(sources):
             obj = temp / f"source-{i}.o"

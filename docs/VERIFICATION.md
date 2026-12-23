@@ -1,5 +1,7 @@
 # Rehabilitation verification record
 
+Historical Plan I record. Superseded for current runtime results by [native and legacy boot verification](NATIVE64_VERIFICATION.md); the automated workflow described here has since been retired.
+
 Date: 2026-12-23. Baseline: `8d0e5f97ddf072060e1003f4e98793c38bbcd91c`.
 Scope: repository rehabilitation, not a new kernel implementation or boot certification.
 

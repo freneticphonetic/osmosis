@@ -23,4 +23,4 @@ Maintain an independent, coherent operating system where user agency, correctnes
 
 ## Current baseline
 
-The current execution path is i386, one synchronous ring-3 task, read-only initramfs and a diagnostic kernel shell. There is no scheduler, separate process address space, persistent storage, native 64-bit kernel or imported FreeBSD implementation. Plan I is repository rehabilitation; Plan II is a substantial kernel modernization. Refer to the audit for known weaknesses and the verification record for current evidence.
+Native x86-64 and the i386 regression target coexist. Native builds include independently mapped ELF64 tasks, timer round-robin scheduling, read-only archive descriptors and two FreeBSD libkern imports. The self-test is not an interactive workstation. Consult `docs/NATIVE64.md` and the verification record. No GitHub Actions workflow: run explicit local verification and capture the status and output. Do not equate code compilation or a successful serial message alone with boot success.

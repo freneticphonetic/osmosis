@@ -17,6 +17,10 @@ A coherent release, not a mandated sequence of tiny patches:
 
 Full FreeBSD binary compatibility, broad device support, GUI, SMP, full POSIX, advanced storage and Workshop integration are not release promises. They remain open engineering decisions.
 
+## Plan II progress and remaining work
+
+Implemented and boot-tested: native startup, page ownership, per-process virtual address spaces, static ELF64 loader, timer preemption, three task fixtures, user-buffer validation, read-only archive descriptors, fault probe and full task reclamation. Two pinned FreeBSD libkern imports are integrated. The next coherent milestone should add general fault recovery, process creation/wait, a general heap, interactive native shell and separate utility dispatch; broaden VFS and storage only after interfaces and tests are established. Native remains a self-test target. See [native verification](NATIVE64_VERIFICATION.md).
+
 ## Separate FreeBSD-derived OS
 
 A separate project using FreeBSD's production kernel and base system is complementary. It does not change this repository into a FreeBSD fork or require the two projects to share a Git tree. Its design and source integration are out of scope for Plan I and II.
