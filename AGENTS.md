@@ -1,55 +1,26 @@
-# AGENTS.md
+# OS/mosis contributor guidance
 
-This file preserves OS/mosis project intent for both human contributors and automated agents.
+## Purpose and scope
 
-## Project identity
-OS/mosis is one stack, one contract: kernel and userland are meant to be developed together, not treated as unrelated layers glued together after the fact.
+Maintain an independent, coherent operating system where user agency, correctness and clarity take precedence. Consult `manifesto.md`, `docs/ROADMAP.md`, `docs/SUBSYSTEM_AUDIT.md`, and `docs/PLATFORM.md`. Those documents describe objectives and evidence, not permission boundaries that freeze the design. Explicit authorized project-owner direction supersedes obsolete repository assumptions.
 
-Today, the repository is a freestanding 32-bit x86 kernel seed with an emerging userland surface.
+## Engineering authority
 
-Long-term, the project is intended to grow toward a real Unix-derivative, modern 64-bit daily-driver system with FreeBSD as the intended lineage anchor. Those statements are directional unless and until the codebase and provenance justify stronger present-tense wording.
+- Undertake substantial architectural changes and integrated implementations when justified and verifiable. Do not artificially fragment work into tiny updates.
+- Retain, revise, replace or remove existing code on its merits. Remove obsolete duplicates from the working tree; Git preserves history. Do not rewrite published history without explicit authorization.
+- Directly incorporate, adapt or functionally reimplement compatible open-source components; whole-framework adoption is permitted. Evaluate actual dependency closure, integration cost and maintainability, not just availability. Preserve all applicable copyright and license notices; pin upstream revisions and record modifications and tests in `THIRD_PARTY_NOTICES.md` or its linked records.
+- FreeBSD is a principal research and reuse candidate, not an exclusive source. Do not claim derived lineage before actual incorporation. The separate FreeBSD-derived OS is not this repository's implementation target.
+- x86-64 is the primary next platform. Keep the current i386 boot path as a regression baseline until a tested replacement is available; do not entrench i386 interfaces. Use architecture-appropriate types and isolate hardware assumptions.
+- Define ABI, memory ownership, concurrency, failure and recovery behavior explicitly. Do not preserve an inadequate implementation for sentimental reasons.
 
-## Documentation truthfulness rules
-- Do not claim OS/mosis is already a Unix derivative unless the code and provenance support that literally.
-- Do not claim OS/mosis is already a modern 64-bit daily-driver OS unless the implementation supports that literally.
-- Do not reduce the project’s goal to a merely “Unix-like” aesthetic.
-- Prefer wording like “current seed,” “intended direction,” “long-term goal,” “planned lineage anchor,” or “future platform target” when discussing 64-bit and FreeBSD-derived direction before those realities are materially present in the repo.
-- Present-tense docs should describe what exists now. Future-tense docs should describe what the project is steering toward.
+## Verification and documentation
 
-## Contribution priorities
-1. Keep the system runnable, inspectable, and debuggable after each step.
-2. Prefer small, finished slices over broad speculative scaffolding.
-3. Preserve coherence between kernel interfaces, userland expectations, docs, tooling, and long-term platform direction.
-4. Leave code and docs clearer than you found them.
-5. When in doubt, choose correctness and explicitness over convenience.
+- Establish the baseline and scope before changing code. Test integration and failure cases, not just compilation. Use `make check`, `make`, and `make qemu` as applicable, and distinguish their results.
+- Do not silently install packages, execute unreviewed downloaded scripts, or hide failed tests. Provide reproducible setup information. Report missing tools and unverified capabilities explicitly.
+- Keep build products outside tracked source, including generated boot previews. Update docs when behavior changes; make present-versus-planned status clear.
+- Preserve project license and upstream notices; no unsupported compatibility, platform or lineage claims.
+- Do not commit credentials, generated secrets, or unrelated files. Keep remotes and release actions within authorized scope.
 
-## Architectural guidance
-- Preserve the “one stack, one contract” model.
-- Treat syscall, ABI, VFS, process, shell, and tooling decisions as part of a co-designed OS surface, not just kernel internals.
-- Keep architecture-specific assumptions behind architecture boundaries when possible.
-- Avoid accidental sprawl in public interfaces.
-- Keep observability high: logs should teach, panics should explain, and docs should make the next step obvious.
-- Do not introduce lineage language casually; provenance claims must be deliberate.
-- Do not quietly entrench 32-bit assumptions into interfaces that are meant to survive into a 64-bit future.
-- Prefer width-resilient concepts and types where appropriate: `size_t`, `uintptr_t`, explicit fixed-width integers when semantically correct, and architecture-specific wrappers where needed.
-- Treat i386 as the bring-up runway, not the permanent ceiling.
+## Current baseline
 
-## Repo hygiene
-- The active implementation lives under `src/` and `include/`.
-- Historical single-file artifacts belong in `legacy/osmosis_repo/`, not in the active root.
-- Root-level documentation should reflect current reality and current direction.
-- New docs that shape platform or architecture direction should live in-repo so future agents do not have to reconstruct project intent from external conversation.
-
-## Good changes for agents to make
-- Tighten docs so they better reflect current architecture, future direction, and platform intent.
-- Update roadmap and platform sequencing when major milestones shift.
-- Clarify comments, headers, diagnostics, and verification notes.
-- Land small, verifiable infrastructure improvements that support later OS work.
-- Reduce needless 32-bit lock-in in interfaces when doing so does not misrepresent present implementation status.
-
-## Changes to avoid
-- Making unsupported compatibility, lineage, platform-maturity, or daily-driver claims.
-- Adding large speculative subsystems without a clear verification story.
-- Letting docs drift out of sync with the actual tree.
-- Treating OS/mosis like a generic hobby kernel when the project’s identity is more deliberate than that.
-- Cementing narrow i386-only assumptions in core interfaces without a very good reason.
+The current execution path is i386, one synchronous ring-3 task, read-only initramfs and a diagnostic kernel shell. There is no scheduler, separate process address space, persistent storage, native 64-bit kernel or imported FreeBSD implementation. Plan I is repository rehabilitation; Plan II is a substantial kernel modernization. Refer to the audit for known weaknesses and the verification record for current evidence.

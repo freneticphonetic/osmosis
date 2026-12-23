@@ -11,6 +11,9 @@ on:
       - 'build/linker.ld'
       - 'Makefile'
       - 'scripts/**'
+      - 'docs/**'
+      - '*.md'
+      - 'LICENSE'
       - '.github/workflows/boot-gif.yml'
   push:
     paths:
@@ -21,6 +24,9 @@ on:
       - 'build/linker.ld'
       - 'Makefile'
       - 'scripts/**'
+      - 'docs/**'
+      - '*.md'
+      - 'LICENSE'
       - '.github/workflows/boot-gif.yml'
 
 permissions:
@@ -39,11 +45,17 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential nasm gcc-multilib qemu-system-x86 python3-pil
 
+      - name: Verify tools and host-side build
+        run: |
+          make check-tools
+          make check
+
       - name: Build kernel
         run: make
 
       - name: Capture boot log
         run: |
+          set -o pipefail
           mkdir -p build/artifacts
           make qemu | tee build/artifacts/boot.log
 
@@ -51,6 +63,7 @@ jobs:
         run: python3 scripts/render_boot_gif.py build/artifacts/boot.log build/artifacts/boot.gif
 
       - name: Upload boot artifacts
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: boot-preview

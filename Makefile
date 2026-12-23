@@ -106,6 +106,16 @@ $(OBJ_DIR)/kernel: | $(OBJ_DIR)
 build/user:
 	@mkdir -p $@
 
+check-tools:
+	@missing=0; for tool in "$(firstword $(CC))" "$(firstword $(LD))" "$(firstword $(OBJCOPY))" "$(firstword $(NASM))" "$(firstword $(PYTHON))" "$(firstword $(QEMU_TIMEOUT_BIN))" "$(if $(filter ./scripts/qemu.sh,$(QEMU)),$(or $(QEMU_BIN),qemu-system-i386),$(firstword $(QEMU)))"; do \
+		if command -v "$$tool" >/dev/null 2>&1; then printf 'OK: %s\n' "$$tool"; \
+		else printf 'MISSING: %s\n' "$$tool" >&2; missing=1; fi; \
+	done; exit $$missing
+
+check:
+	$(PYTHON) scripts/check_host.py --cc="$(CC)" --cflags="$(ALL_CFLAGS)" \
+		--user-ldflags="$(USER_LDFLAGS)" --objcopy="$(OBJCOPY)" --python="$(PYTHON)"
+
 clean:
 	rm -rf $(GENERATED_PATHS)
 
@@ -122,4 +132,4 @@ qemu: clean $(KERNEL_BIN)
 -include $(KERNEL_OBJS:.o=.d)
 
 .NOTPARALLEL: qemu
-.PHONY: all clean qemu
+.PHONY: all clean qemu check check-tools
