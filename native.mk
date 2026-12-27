@@ -3,7 +3,8 @@ CC64 ?= gcc
 LD64 ?= ld
 OBJCOPY64 ?= objcopy
 NATIVE_DIR := build/native
-NATIVE_FLAGS := -m64 -std=gnu11 -O2 -Wall -Wextra -Werror -ffreestanding -fno-builtin -fno-pie -fno-pic -fno-stack-protector -mno-red-zone -mgeneral-regs-only -fno-unwind-tables -fno-asynchronous-unwind-tables -Iinclude -Ivendor/freebsd/include
+# Do not inherit distro compiler CPU defaults: guest supports baseline x86-64.
+NATIVE_FLAGS := -m64 -march=x86-64 -mtune=generic -fcf-protection=none -std=gnu11 -O2 -Wall -Wextra -Werror -ffreestanding -fno-builtin -fno-pie -fno-pic -fno-stack-protector -mno-red-zone -mgeneral-regs-only -fno-unwind-tables -fno-asynchronous-unwind-tables -Iinclude -Ivendor/freebsd/include
 NATIVE_C := $(wildcard src/native/*.c src/arch/x86_64/*.c vendor/freebsd/libkern/*.c)
 NATIVE_S := $(wildcard src/arch/x86_64/*.S) src/native/images.S
 NATIVE_OBJS := $(addprefix $(NATIVE_DIR)/,$(NATIVE_C:.c=.o) $(NATIVE_S:.S=.o))
