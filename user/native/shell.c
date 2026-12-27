@@ -1,6 +1,6 @@
 #include "lib.h"
 static void help(void){
-    say("Commands: help, ls, cat PATH, echo TEXT, selftest, uname, pid, uptime, wc PATH, pwd, status, run /bin/PROGRAM [ARG], exit\n");
+    say("Commands: help, ls, cat PATH, echo TEXT, selftest, uname, pid, uptime, wc PATH, head PATH, posixprobe alpha beta, pwd, status, run /bin/PROGRAM [ARG], exit\n");
 }
 static long last_status;
 static void execute(char *line){
