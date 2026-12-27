@@ -1,7 +1,8 @@
 #include "lib.h"
 static void help(void){
-    say("Commands: help, ls, cat PATH, echo TEXT, selftest, run /bin/PROGRAM [ARG], exit\n");
+    say("Commands: help, ls, cat PATH, echo TEXT, selftest, pwd, status, run /bin/PROGRAM [ARG], exit\n");
 }
+static long last_status;
 static void execute(char *line){
     while(*line==' ')line++;
     if(!*line)return;
@@ -10,6 +11,8 @@ static void execute(char *line){
     if(*arg)*arg++=0;
     while(*arg==' ')arg++;
     if(equal(line,"help")){help();return;}
+    if(equal(line,"pwd")){say("/\n");return;}
+    if(equal(line,"status")){num(last_status);say("\n");return;}
     if(equal(line,"exit")){say("shell exit\n");quit(0);}
     char path[OS_PATH_MAX];
     if(equal(line,"run")){
@@ -18,14 +21,17 @@ static void execute(char *line){
         if(!*arg||length(arg)>=sizeof path){say("usage: run /bin/PROGRAM [ARG]\n");return;}
         strlcpy(path,arg,sizeof path);
         arg=end;while(*arg==' ')arg++;
+    }else if(line[0]=='/'){
+        if(length(line)>=sizeof path){say("command too long\n");last_status=2;return;}
+        strlcpy(path,line,sizeof path);
     }else{
-        if(length(line)+5>sizeof path){say("command too long\n");return;}
+        if(length(line)+5>=sizeof path){say("command too long\n");return;}
         path[0]='/';path[1]='b';path[2]='i';path[3]='n';path[4]='/';
         strlcpy(path+5,line,sizeof path-5);
     }
     long child=spawn(path,arg);
-    if(child<0){say("cannot launch ");say(path);say(": ");num(child);say("\n");return;}
-    long status=waitpid(child);
+    if(child<0){last_status=child;say("cannot launch ");say(path);say(": ");num(child);say("\n");return;}
+    long status=waitpid(child);last_status=status;
     say("status ");num(status);say("\n");
 }
 void _start(const char *arg){
