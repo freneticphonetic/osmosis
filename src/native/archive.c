@@ -1,7 +1,8 @@
 #include "osmosis/native/kernel.h"
 #include <sys/libkern.h>
 struct node {const char *name;const unsigned char *data;size_t size;};
-static struct node nodes[16];
+#define ARCHIVE_MAX_NODES 64
+static struct node nodes[ARCHIVE_MAX_NODES];
 static unsigned count;
 extern unsigned char archive_start[],archive_end[];
 int archive_init(void){
@@ -13,7 +14,7 @@ int archive_init(void){
         uint32_t n;copy(&n,p+64,4);off+=68;
         if(!p[0]&&!n)return off==size;
         size_t len=strnlen((const char *)p,64);
-        if(!len||len==64||count==16||n>size-off)return 0;
+        if(!len||len==64||count==ARCHIVE_MAX_NODES||n>size-off)return 0;
         size_t aligned=((size_t)n+3)&~3ULL;
         if(aligned>size-off)return 0;
         for(unsigned i=0;i<count;i++)if(strnlen(nodes[i].name,64)==len&&!memcmp(nodes[i].name,p,len))return 0;
