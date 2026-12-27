@@ -8,7 +8,7 @@ NATIVE_FLAGS := -m64 -march=x86-64 -mtune=generic -fcf-protection=none -std=gnu1
 NATIVE_C := $(wildcard src/native/*.c src/arch/x86_64/*.c vendor/freebsd/libkern/*.c)
 NATIVE_S := $(wildcard src/arch/x86_64/*.S) src/native/images.S
 NATIVE_OBJS := $(addprefix $(NATIVE_DIR)/,$(NATIVE_C:.c=.o) $(NATIVE_S:.S=.o))
-TASKS := $(addprefix $(NATIVE_DIR)/,task1.elf task2.elf task3.elf shell.elf ls.elf cat.elf echo.elf trap.elf orphan.elf quiet.elf selftest.elf uname.elf pid.elf wc.elf uptime.elf)
+TASKS := $(addprefix $(NATIVE_DIR)/,task1.elf task2.elf task3.elf shell.elf ls.elf cat.elf echo.elf trap.elf orphan.elf quiet.elf selftest.elf uname.elf pid.elf wc.elf uptime.elf posixprobe.elf head.elf)
 USER_LINK := -nostdlib -no-pie -Wl,--build-id=none,-T,user/native/linker.ld
 USER_LIBS := $(NATIVE_DIR)/vendor/freebsd/libkern/strcmp.o $(NATIVE_DIR)/vendor/freebsd/libkern/strlcpy.o
 USER_DEPS := user/native/lib.h user/native/linker.ld include/osmosis/native/abi.h $(USER_LIBS)
@@ -46,6 +46,20 @@ $(NATIVE_DIR)/uptime.elf: UTIL := 10
 $(addprefix $(NATIVE_DIR)/,ls.elf cat.elf echo.elf trap.elf orphan.elf quiet.elf uname.elf pid.elf wc.elf uptime.elf): user/native/utility.c $(USER_DEPS)
 	@mkdir -p $(@D)
 	$(CC64) $(NATIVE_FLAGS) -DUTIL=$(UTIL) $(USER_LINK) $< $(USER_LIBS) -o $@
+POSIX_HEADERS := $(wildcard user/posix/include/*.h user/posix/include/sys/*.h)
+AR64 ?= ar
+$(NATIVE_DIR)/posix/runtime.o: user/posix/runtime.c $(POSIX_HEADERS) include/osmosis/native/abi.h
+	@mkdir -p $(@D)
+	$(CC64) -Iuser/posix/include $(NATIVE_FLAGS) -c $< -o $@
+$(NATIVE_DIR)/posix/crt.o: user/posix/crt.c $(POSIX_HEADERS) include/osmosis/native/abi.h
+	@mkdir -p $(@D)
+	$(CC64) -Iuser/posix/include $(NATIVE_FLAGS) -c $< -o $@
+$(NATIVE_DIR)/posix/libc.a: $(NATIVE_DIR)/posix/runtime.o $(USER_LIBS)
+	$(AR64) rcs $@ $^
+$(NATIVE_DIR)/posixprobe.elf: user/posix/probe.c
+$(NATIVE_DIR)/head.elf: user/posix/head.c
+$(NATIVE_DIR)/posixprobe.elf $(NATIVE_DIR)/head.elf: $(POSIX_HEADERS) $(NATIVE_DIR)/posix/crt.o $(NATIVE_DIR)/posix/libc.a user/native/linker.ld
+	$(CC64) -Iuser/posix/include $(NATIVE_FLAGS) $(USER_LINK) $(filter %.c,$^) $(NATIVE_DIR)/posix/crt.o $(NATIVE_DIR)/posix/libc.a -o $@
 $(NATIVE_DIR)/kernel.elf: $(NATIVE_OBJS) src/arch/x86_64/linker.ld
 	$(LD64) -m elf_x86_64 -nostdlib -T src/arch/x86_64/linker.ld -o $@ $(NATIVE_OBJS)
 # QEMU Multiboot 1 direct boot requires an ELF32 container; machine code is x86-64
