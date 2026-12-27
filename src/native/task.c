@@ -17,6 +17,7 @@ static unsigned current;
 static int next_pid=1,root_status=-1;
 static size_t initial_free;
 static unsigned normal_exits,faults,timer_switches;
+static uint64_t ticks;
 
 static void fail(const char *s){print(s);print("\n");stop(0);}
 static int slot_for(int pid){
@@ -100,6 +101,18 @@ static int64_t syscall(struct task *t,struct frame *f){
     uintptr_t p=f->rsi;size_t n=f->rdx;uint64_t fd=f->rdi;
     switch(f->rax){
     case OS_GETPID:return t->pid;
+    case OS_TICKS:return (int64_t)ticks;
+    case OS_SEEK:{
+        if(fd<3||fd>=OS_FD_MAX||!t->files[fd].used)return -9;
+        struct file *file=&t->files[fd];
+        uint64_t base;
+        if(n==0)base=0;else if(n==1)base=file->offset;else if(n==2)base=file->size;else return -22;
+        int64_t delta=(int64_t)p;
+        uint64_t target;
+        if(delta<0){uint64_t magnitude=0-(uint64_t)delta;if(magnitude>base)return -22;target=base-magnitude;}
+        else{if((uint64_t)delta>file->size-base)return -22;target=base+(uint64_t)delta;}
+        file->offset=(size_t)target;return (int64_t)target;
+    }
     case OS_WRITE:
         if(fd!=1&&fd!=2)return -9;
         if(n>4096||!user_range(&t->vm,p,n,0))return -14;
@@ -153,6 +166,7 @@ static int64_t syscall(struct task *t,struct frame *f){
     }
 }
 void dispatch(struct frame *f){
+    if(f->vector==32)ticks++;
     if((f->cs&3)!=3&&f->vector==32){timer_ack();return;}
     if((f->cs&3)!=3){print("kernel trap ");number(f->vector);print(" rip=");hex(f->rip);print("\n");stop(0);}
     struct task *t=tasks[current];
