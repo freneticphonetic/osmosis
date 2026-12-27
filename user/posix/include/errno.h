@@ -8,9 +8,12 @@ extern int errno;
 #define EAGAIN 11
 #define ENOMEM 12
 #define EFAULT 14
+#define ENOTDIR 20
+#define EISDIR 21
 #define EINVAL 22
 #define EMFILE 24
 #define EROFS 30
+#define ERANGE 34
 #define ENAMETOOLONG 36
 #define ENOSYS 38
 #endif
