@@ -1,6 +1,6 @@
 #include "lib.h"
 static void help(void){
-    say("Commands: help, ls, cat PATH, echo TEXT, selftest, uname, pid, uptime, wc PATH, head PATH, posixprobe alpha beta, pwd, status, run /bin/PROGRAM [ARG], exit\n");
+    say("Commands: help, ls, cat PATH, echo TEXT, selftest, uname, pid, uptime, wc PATH, head PATH, posixprobe alpha beta, cd [PATH], pwd, status, run /bin/PROGRAM [ARG], exit\n");
 }
 static long last_status;
 static void execute(char *line){
@@ -11,7 +11,14 @@ static void execute(char *line){
     if(*arg)*arg++=0;
     while(*arg==' ')arg++;
     if(equal(line,"help")){help();return;}
-    if(equal(line,"pwd")){say("/\n");return;}
+    if(equal(line,"pwd")){
+        char cwd[OS_PATH_MAX];long rc=call(OS_GETCWD,(long)cwd,sizeof cwd,0);
+        last_status=rc<0?rc:0;if(rc>=0){say(cwd);say("\n");}return;
+    }
+    if(equal(line,"cd")){
+        last_status=call(OS_CHDIR,(long)(*arg?arg:"/"),0,0);
+        if(last_status<0){say("cd: ");num(last_status);say("\n");}return;
+    }
     if(equal(line,"status")){num(last_status);say("\n");return;}
     if(equal(line,"exit")){say("shell exit\n");quit(0);}
     char path[OS_PATH_MAX];
@@ -21,7 +28,7 @@ static void execute(char *line){
         if(!*arg||length(arg)>=sizeof path){say("usage: run /PATH [ARG]\n");return;}
         strlcpy(path,arg,sizeof path);
         arg=end;while(*arg==' ')arg++;
-    }else if(line[0]=='/'){
+    }else if(line[0]=='/'||line[0]=='.'){
         if(length(line)>=sizeof path){say("command too long\n");last_status=2;return;}
         strlcpy(path,line,sizeof path);
     }else{
