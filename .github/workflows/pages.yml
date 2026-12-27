@@ -1,0 +1,66 @@
+name: OS/mosis browser build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: osmosis-pages
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install native and emulator toolchains
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc binutils make nasm python3 qemu-system-x86 clang lld default-jre wget
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add wasm32-unknown-unknown
+      - name: Verify native guest
+        run: make qemu64
+      - name: Build pinned x86-64 emulator
+        run: |
+          git clone https://github.com/portlandhodl/v86_64.git /tmp/v86
+          git -C /tmp/v86 checkout --detach 7f56102f19054d2fba042870647fd6cc0f7ea2f7
+          git -C /tmp/v86 submodule update --init --recursive
+          make -C /tmp/v86 build/libv86.mjs build/v86.wasm WASM_OPT=false
+      - name: Assemble static site
+        run: |
+          mkdir -p _site/emulator
+          cp web/index.html build/native/boot.elf _site/
+          cp /tmp/v86/build/{libv86.mjs,v86.wasm} _site/emulator/
+          cp /tmp/v86/bios/{seabios.bin,vgabios.bin} _site/emulator/
+          cp /tmp/v86/LICENSE _site/emulator/
+          cp LICENSE THIRD_PARTY_NOTICES.md _site/
+          touch _site/.nojekyll
+      - name: Verify actual emulated guest
+        run: node web/smoke.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: boot-evidence
+          path: |
+            build/native/boot.log
+            browser-boot.log
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
