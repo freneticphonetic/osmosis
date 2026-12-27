@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OS/mosis — Live</title>
+<style>
+:root{color-scheme:dark;font:16px system-ui;background:#111019;color:#e5dff5}body{max-width:900px;margin:auto;padding:24px}h1{font-size:2rem}button,input{font:inherit;padding:10px;border:1px solid #655780;border-radius:6px;background:#211b30;color:inherit}button:disabled{opacity:.5}pre{background:#090810;color:#cdb9ff;border:1px solid #655780;border-radius:8px;padding:16px;height:50vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:14px monospace}form{display:flex;gap:8px}input{flex:1;min-width:0}a{color:#cdb9ff}
+</style>
+<h1>OS/mosis / Live</h1><p>Correctness First. Clarity Always. Native x86-64, running locally in your browser.</p>
+<button id="boot">Boot</button> <button id="restart" disabled>Restart</button> <button id="off" disabled>Power off</button> <a href="boot.elf" download>Download boot image</a>
+<p id="status" role="status">Ready to boot.</p><pre id="console" aria-label="Guest serial output"></pre>
+<form id="command"><input id="line" aria-label="Guest command" autocomplete="off" autocapitalize="off" spellcheck="false" disabled><button id="send" disabled>Send</button></form>
+<p>Experimental browser port. No persistent disk or guest networking. <a href="https://github.com/freneticphonetic/osmosis">Source</a> · <a href="emulator/LICENSE">Emulator license</a></p>
+<script type="module">
+import V86 from "./emulator/libv86.mjs";
+const el=id=>document.getElementById(id);
+let vm=null, busy=false, output="", timer;
+function controls(){el("boot").disabled=busy||!!vm;for(const id of ["restart","off","line","send"])el(id).disabled=busy||!vm;}
+async function stop(){clearTimeout(timer);const old=vm;vm=null;if(old)await old.destroy();}
+async function start(){if(busy)return;busy=true;controls();try{await stop();output="";el("console").textContent="";el("status").textContent="Booting…";const guest=new V86({wasm_path:"emulator/v86.wasm",memory_size:128*1024*1024,bios:{url:"emulator/seabios.bin"},vga_bios:{url:"emulator/vgabios.bin"},multiboot:{url:"boot.elf"},autostart:false,disable_keyboard:true,disable_mouse:true});vm=guest;guest.add_listener("serial0-output-byte",b=>{if(vm!==guest)return;output+=String.fromCharCode(b);if(output.length>200000)output=output.slice(-150000);el("console").textContent=output;el("console").scrollTop=el("console").scrollHeight;if(output.includes("osmosis> ")){clearTimeout(timer);el("status").textContent="Guest shell ready."}});guest.add_listener("emulator-ready",()=>{if(vm===guest)guest.run();});timer=setTimeout(()=>{if(vm===guest&&!output.includes("osmosis> "))el("status").textContent="No shell prompt yet; inspect serial output or restart.";},90000);}catch(e){await stop();el("status").textContent=String(e);}finally{busy=false;controls();}}
+el("boot").onclick=start;el("restart").onclick=start;el("off").onclick=async()=>{if(busy)return;busy=true;controls();try{await stop();el("status").textContent="Powered off.";}finally{busy=false;controls();}};
+el("command").onsubmit=e=>{e.preventDefault();if(vm&&!busy){vm.serial0_send(el("line").value+"\n");el("line").value="";}};
+controls();
+</script></html>
