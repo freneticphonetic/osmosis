@@ -40,6 +40,31 @@ void _start(const char *arg){
     if(spawn("/bin/echo","orphan child completed")<=0)quit(1);
 #elif UTIL == 6
     (void)arg;
+#elif UTIL == 7
+    (void)arg;
+    say("OS/mosis native x86-64\n");
+#elif UTIL == 8
+    (void)arg;
+    num(call(OS_GETPID,0,0,0));say("\n");
+#elif UTIL == 9
+    if(!*arg){say("usage: wc PATH\n");quit(2);}
+    long fd=call(OS_OPEN,(long)arg,0,0);
+    if(fd<0){say("wc: open failed ");num(fd);say("\n");quit(1);}
+    unsigned long lines=0,words=0,bytes=0;int inside=0;
+    char b[128];
+    for(;;){
+        long n=call(OS_READ,fd,(long)b,sizeof b);
+        if(n<0){call(OS_CLOSE,fd,0,0);quit(1);}
+        if(!n)break;
+        bytes+=(unsigned long)n;
+        for(long i=0;i<n;i++){
+            char c=b[i];if(c=='\n')lines++;
+            if(c==' '||c=='\t'||c=='\n'||c=='\r'||c=='\v'||c=='\f')inside=0;
+            else if(!inside){words++;inside=1;}
+        }
+    }
+    if(call(OS_CLOSE,fd,0,0))quit(1);
+    num((long)lines);say(" ");num((long)words);say(" ");num((long)bytes);say("\n");
 #else
 #error unknown utility
 #endif
