@@ -14,6 +14,23 @@ void _start(const char *arg){
         require(fds[i]==(long)(i+3),"FD allocation");
     }
     require(call(OS_OPEN,(long)"/init/hello.txt",0,0)==-24,"FD exhaustion");
+    char byte;
+    long end=call(OS_SEEK,fds[0],0,2);
+    require(end>0,"seek end");
+    require(call(OS_READ,fds[0],(long)&byte,1)==0,"seek EOF");
+    require(call(OS_SEEK,fds[0],-1,1)==end-1,"seek relative");
+    require(call(OS_READ,fds[0],(long)&byte,1)==1&&byte=='\n',"seek last byte");
+    require(call(OS_SEEK,fds[0],1,2)==-22,"seek past EOF");
+    require(call(OS_SEEK,fds[0],(-9223372036854775807L-1),1)==-22,"seek signed overflow");
+    require(call(OS_SEEK,fds[0],0,3)==-22,"seek invalid origin");
+    require(call(OS_SEEK,0,0,0)==-9,"seek console");
+    require(call(OS_SEEK,fds[0],0,0)==0,"seek start");
+    require(call(OS_READ,fds[0],(long)&byte,1)==1&&byte=='h',"seek first byte");
+    require(call(OS_READ,fds[1],(long)&byte,1)==1&&byte=='h',"seek independent descriptor");
+    long before=call(OS_TICKS,0,0,0);
+    call(OS_YIELD,0,0,0);
+    require(call(OS_TICKS,0,0,0)>=before,"monotonic ticks");
+    say("seek and timer ABI PASS\n");
     for(unsigned i=0;i<OS_FD_MAX-3;i++)require(call(OS_CLOSE,fds[i],0,0)==0,"FD close");
     long a=spawn("/bin/task1",""),b=spawn("/bin/task2",""),c=spawn("/bin/task3","");
     require(a>0&&b>0&&c>0&&a!=b&&b!=c,"independent PIDs");
