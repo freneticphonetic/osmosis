@@ -76,8 +76,8 @@ def main():
         command("run /bin/echo native argument",b"status 0",exact=(b"native argument",))
         command("doesnotexist",b"cannot launch /bin/doesnotexist: -2")
         command("cat /missing",b"cat: open failed -2",b"status 1")
-        command("selftest",b"SELFTEST PASS",b"task table exhaustion and reuse PASS",b"status 0")
-        command("selftest",b"SELFTEST PASS",b"task table exhaustion and reuse PASS",b"status 0")
+        command("selftest",b"SELFTEST PASS",b"seek and timer ABI PASS",b"task table exhaustion and reuse PASS",b"status 0")
+        command("selftest",b"SELFTEST PASS",b"seek and timer ABI PASS",b"task table exhaustion and reuse PASS",b"status 0")
         command("echo survived child faults",b"status 0",exact=(b"survived child faults",))
         proc.stdin.write(b"exit\n");proc.stdin.flush()
         while receive():pass
