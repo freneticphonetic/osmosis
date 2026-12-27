@@ -65,6 +65,7 @@ def main():
         command("wc /init/hello.txt",b"status 0",exact=(b"1 3 21",))
         command("wc /missing",b"wc: open failed -2",b"status 1")
         command("pid",b"status 0")
+        command("uptime",b"ticks (approximately ",b"status 0")
         command("/bin/echo absolute-path",b"status 0",exact=(b"absolute-path",))
         command("/test/bad-elf",b"cannot launch /test/bad-elf: -8")
         command("status",exact=(b"-8",))
