@@ -12,5 +12,7 @@ ssize_t write(int,const void *,size_t);
 int close(int);
 off_t lseek(int,off_t,int);
 pid_t getpid(void);
+int chdir(const char *);
+char *getcwd(char *,size_t);
 _Noreturn void _exit(int);
 #endif
