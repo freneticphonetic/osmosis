@@ -1,6 +1,6 @@
 #include "lib.h"
 static void help(void){
-    say("Commands: help, ls, cat PATH, echo TEXT, selftest, pwd, status, run /bin/PROGRAM [ARG], exit\n");
+    say("Commands: help, ls, cat PATH, echo TEXT, selftest, uname, pid, wc PATH, pwd, status, run /bin/PROGRAM [ARG], exit\n");
 }
 static long last_status;
 static void execute(char *line){
@@ -18,7 +18,7 @@ static void execute(char *line){
     if(equal(line,"run")){
         char *end=arg;while(*end&&*end!=' ')end++;
         if(*end)*end++=0;
-        if(!*arg||length(arg)>=sizeof path){say("usage: run /bin/PROGRAM [ARG]\n");return;}
+        if(!*arg||length(arg)>=sizeof path){say("usage: run /PATH [ARG]\n");return;}
         strlcpy(path,arg,sizeof path);
         arg=end;while(*arg==' ')arg++;
     }else if(line[0]=='/'){
