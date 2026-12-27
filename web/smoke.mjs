@@ -9,11 +9,12 @@ try {
     vm.add_listener("serial0-output-byte",b=>{
       output+=String.fromCharCode(b);
       if(!stage&&output.includes("OS/mosis native userspace shell")&&output.endsWith("osmosis> ")){stage=1;vm.serial0_send("echo browser-smoke-test\n");}
-      else if(stage===1&&output.includes("\r\nbrowser-smoke-test\r\n")&&output.endsWith("osmosis> ")){stage=2;clearTimeout(timer);resolve();}
+      else if(stage===1&&output.includes("\r\nbrowser-smoke-test\r\n")&&output.endsWith("osmosis> ")){stage=2;vm.serial0_send("selftest\n");}
+      else if(stage===2&&output.includes("seek and timer ABI PASS")&&output.includes("SELFTEST PASS")&&output.endsWith("osmosis> ")){stage=3;clearTimeout(timer);resolve();}
     });
     vm.add_listener("emulator-ready",()=>vm.run());
   });
-  console.log("PASS: native guest boot and independent echo utility in WASM");
+  console.log("PASS: native guest boot, independent echo utility and full selftest in WASM");
 } finally {
   writeFileSync("browser-boot.log",output);
   if(vm)await vm.destroy();
