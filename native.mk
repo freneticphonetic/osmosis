@@ -8,7 +8,7 @@ NATIVE_FLAGS := -m64 -march=x86-64 -mtune=generic -fcf-protection=none -std=gnu1
 NATIVE_C := $(wildcard src/native/*.c src/arch/x86_64/*.c vendor/freebsd/libkern/*.c)
 NATIVE_S := $(wildcard src/arch/x86_64/*.S) src/native/images.S
 NATIVE_OBJS := $(addprefix $(NATIVE_DIR)/,$(NATIVE_C:.c=.o) $(NATIVE_S:.S=.o))
-TASKS := $(addprefix $(NATIVE_DIR)/,task1.elf task2.elf task3.elf shell.elf ls.elf cat.elf echo.elf trap.elf orphan.elf quiet.elf selftest.elf)
+TASKS := $(addprefix $(NATIVE_DIR)/,task1.elf task2.elf task3.elf shell.elf ls.elf cat.elf echo.elf trap.elf orphan.elf quiet.elf selftest.elf uname.elf pid.elf wc.elf)
 USER_LINK := -nostdlib -no-pie -Wl,--build-id=none,-T,user/native/linker.ld
 USER_LIBS := $(NATIVE_DIR)/vendor/freebsd/libkern/strcmp.o $(NATIVE_DIR)/vendor/freebsd/libkern/strlcpy.o
 USER_DEPS := user/native/lib.h user/native/linker.ld include/osmosis/native/abi.h $(USER_LIBS)
@@ -39,7 +39,10 @@ $(NATIVE_DIR)/echo.elf: UTIL := 3
 $(NATIVE_DIR)/trap.elf: UTIL := 4
 $(NATIVE_DIR)/orphan.elf: UTIL := 5
 $(NATIVE_DIR)/quiet.elf: UTIL := 6
-$(addprefix $(NATIVE_DIR)/,ls.elf cat.elf echo.elf trap.elf orphan.elf quiet.elf): user/native/utility.c $(USER_DEPS)
+$(NATIVE_DIR)/uname.elf: UTIL := 7
+$(NATIVE_DIR)/pid.elf: UTIL := 8
+$(NATIVE_DIR)/wc.elf: UTIL := 9
+$(addprefix $(NATIVE_DIR)/,ls.elf cat.elf echo.elf trap.elf orphan.elf quiet.elf uname.elf pid.elf wc.elf): user/native/utility.c $(USER_DEPS)
 	@mkdir -p $(@D)
 	$(CC64) $(NATIVE_FLAGS) -DUTIL=$(UTIL) $(USER_LINK) $< $(USER_LIBS) -o $@
 $(NATIVE_DIR)/kernel.elf: $(NATIVE_OBJS) src/arch/x86_64/linker.ld
