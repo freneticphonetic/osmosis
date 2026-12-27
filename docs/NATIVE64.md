@@ -20,9 +20,9 @@ Ordinary ring-3 CPU faults terminate only the offending process with status 128 
 
 ## Archive and console
 
-The embedded archive contains 11 separately linked programs, original text fixture and an intentionally malformed ELF used for loader rollback testing. The flat read-only archive provides exact absolute path lookup and indexed name enumeration (not hierarchical directories or a mountable VFS). FDs 3–7 provide five independent readable file descriptors per task, with independent offsets. FDs 1 and 2 write to serial with newline translation. Only PID 1 can read the serial console via fd 0; empty input returns -11. No general stdin inheritance, pipes, writable filesystem, terminal driver or environment variables.
+The embedded archive contains 15 separately linked programs, original text fixture and an intentionally malformed ELF used for loader rollback testing. The flat read-only archive provides exact absolute path lookup and indexed name enumeration (not hierarchical directories or a mountable VFS). FDs 3–7 provide five independent readable file descriptors per task, with independent offsets. FDs 1 and 2 write to serial with newline translation. Only PID 1 can read the serial console via fd 0; empty input returns -11. No general stdin inheritance, pipes, writable filesystem, terminal driver or environment variables.
 
-The shell implements command parsing, help and exit; external commands are loaded from `/bin/`. Commands use a single raw trailing argument string, without quoting, globbing, expansion, redirection or pipes. The `ls`, `cat`, `echo`, and self-test utilities run as distinct ELF64 processes.
+The shell implements command parsing, help, pwd (fixed root), status and exit; external commands are loaded from `/bin/` or an explicit absolute path. Commands use a single raw trailing argument string, without quoting, globbing, expansion, redirection or pipes. The `ls`, `cat`, `echo`, and self-test utilities run as distinct ELF64 processes.
 
 ## ABI
 
@@ -40,6 +40,10 @@ The shell implements command parsing, help and exit; external commands are loade
 | 7 | spawn | absolute executable path pointer, optional argument pointer | child PID or negative errno |
 | 8 | wait | child PID | status 0–255 or negative errno |
 | 9 | readdir | archive index, destination, capacity | name length, end 0 or negative errno |
+| 10 | seek | fd, signed offset, origin (0 start, 1 current, 2 end) | new offset or negative errno |
+| 11 | ticks | — | PIT interrupt count since initialization |
+
+Seek is bounded to the existing read-only file, including EOF. Invalid seeks leave the offset unchanged. Ticks are guest timer interrupts, not wall-clock time. New independent utilities: uname, pid, wc and uptime.
 
 User pointers and page permissions are checked before access. Read/write size is capped at 4096 bytes. Paths are at most 63 bytes. Error numbers follow conventional errno values but this is an independent ABI.
 
