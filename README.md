@@ -34,7 +34,7 @@ selftest
 exit
 ```
 
-No GitHub Actions workflow is required or installed. See [development](docs/DEVELOPMENT.md), [native architecture](docs/NATIVE64.md), [interactive verification](docs/INTERACTIVE_VERIFICATION.md), and the [roadmap](docs/ROADMAP.md).
+Local builds do not require GitHub Actions. The experimental [browser build](web/README.md) uses GitHub Pages. See [development](docs/DEVELOPMENT.md), [native architecture](docs/NATIVE64.md), [interactive verification](docs/INTERACTIVE_VERIFICATION.md), and the [roadmap](docs/ROADMAP.md).
 
 `make` remains the original i386 build for compatibility. To use its interactive diagnostic shell:
 
