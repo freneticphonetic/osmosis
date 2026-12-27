@@ -11,6 +11,7 @@ struct task {
     enum task_state state;
     int pid,parent,waiting_for,status;
     struct file files[OS_FD_MAX];
+    char cwd[OS_PATH_MAX];
 };
 static struct task *tasks[NTASK];
 static unsigned current;
@@ -41,6 +42,8 @@ static int make_task(int parent,const char *name,const char *arg){
     size_t len=strnlen(arg,OS_ARG_MAX);
     if(len==OS_ARG_MAX){space_destroy(&t->vm);kfree(t);return -22;}
     if(strlcpy((void *)space_address(&t->vm,arg_va),arg,OS_ARG_MAX)>=OS_ARG_MAX){space_destroy(&t->vm);kfree(t);return -22;}
+    int ps=slot_for(parent);
+    strlcpy(t->cwd,ps>=0?tasks[ps]->cwd:"/",sizeof t->cwd);
     t->pid=next_pid++;t->parent=parent;t->state=RUNNABLE;
     t->regs=(struct frame){.rip=ip,.cs=0x23,.ss=0x1b,.rflags=0x202,
                            .rsp=arg_va-8,.rdi=arg_va};
@@ -97,10 +100,56 @@ static int user_string(struct task *t,uintptr_t addr,char *dst,size_t cap){
     }
     return -36;
 }
+/* Directories are implicit archive prefixes; root always exists. */
+static int directory(const char *path){
+    if(!strcmp(path,"/"))return 1;
+    size_t len=strnlen(path,OS_PATH_MAX)-1;
+    const char *name;
+    for(unsigned i=0;archive_name(i,&name);i++)
+        if(strnlen(name,OS_PATH_MAX)>len&&!memcmp(name,path+1,len)&&name[len]=='/')return 1;
+    return 0;
+}
+static int resolve(struct task *t,const char *input,char *out){
+    if(!*input)return -2;
+    strlcpy(out,*input=='/'?"/":t->cwd,OS_PATH_MAX);
+    const char *p=input;
+    while(*p){
+        while(*p=='/')p++;
+        if(!*p)break;
+        if(!directory(out))return -20;
+        const char *start=p;while(*p&&*p!='/')p++;
+        size_t n=(size_t)(p-start),len=strnlen(out,OS_PATH_MAX);
+        if(n==1&&start[0]=='.')continue;
+        if(n==2&&start[0]=='.'&&start[1]=='.'){
+            while(len>1&&out[len-1]!='/')len--;
+            out[len>1?len-1:1]=0;continue;
+        }
+        if(len+(len>1)+n>=OS_PATH_MAX)return -36;
+        if(len>1)out[len++]='/';
+        copy(out+len,start,n);out[len+n]=0;
+        const unsigned char *data;size_t size;
+        if(!directory(out)&&!archive_find(out+1,&data,&size))return -2;
+        if(*p&&!directory(out))return -20;
+    }
+    return 0;
+}
 static int64_t syscall(struct task *t,struct frame *f){
     uintptr_t p=f->rsi;size_t n=f->rdx;uint64_t fd=f->rdi;
     switch(f->rax){
     case OS_GETPID:return t->pid;
+    case OS_CHDIR:{
+        char input[OS_PATH_MAX],path[OS_PATH_MAX];
+        int rc=user_string(t,fd,input,sizeof input);if(rc)return rc;
+        rc=resolve(t,input,path);if(rc)return rc;
+        if(!directory(path))return -20;
+        strlcpy(t->cwd,path,sizeof t->cwd);return 0;
+    }
+    case OS_GETCWD:{
+        size_t len=strnlen(t->cwd,OS_PATH_MAX)+1;
+        if(p<len)return -34;
+        if(!user_range(&t->vm,fd,len,1))return -14;
+        copy((void *)fd,t->cwd,len);return (int64_t)len;
+    }
     case OS_TICKS:return (int64_t)ticks;
     case OS_SEEK:{
         if(fd<3||fd>=OS_FD_MAX||!t->files[fd].used)return -9;
@@ -121,7 +170,9 @@ static int64_t syscall(struct task *t,struct frame *f){
         char name[OS_PATH_MAX];int rc=user_string(t,fd,name,sizeof name);
         if(rc)return rc;
         const unsigned char *data;size_t size;
-        if(name[0]!='/'||!archive_find(name+1,&data,&size))return -2;
+        char path[OS_PATH_MAX];rc=resolve(t,name,path);if(rc)return rc;
+        if(directory(path))return -21;
+        if(!archive_find(path+1,&data,&size))return -2;
         for(unsigned i=3;i<OS_FD_MAX;i++)if(!t->files[i].used){
             t->files[i]=(struct file){.data=data,.size=size,.used=1};
             return i;
@@ -151,8 +202,9 @@ static int64_t syscall(struct task *t,struct frame *f){
         char path[OS_PATH_MAX],arg[OS_ARG_MAX];int rc=user_string(t,fd,path,sizeof path);
         if(rc)return rc;
         if(p){rc=user_string(t,p,arg,sizeof arg);if(rc)return rc;}else arg[0]=0;
-        if(path[0]!='/')return -2;
-        return make_task(t->pid,path+1,arg);
+        char resolved[OS_PATH_MAX];rc=resolve(t,path,resolved);if(rc)return rc;
+        if(directory(resolved))return -21;
+        return make_task(t->pid,resolved+1,arg);
     }
     case OS_READDIR:{
         const char *name;
