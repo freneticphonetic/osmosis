@@ -2,13 +2,49 @@
 
 **Correctness First. Clarity Always.**
 
-OS/mosis is an independent operating-system project developing a coherent, inspectable computing environment under user authority. Established, appropriately licensed source is welcome when it fits the architecture.
+An independent operating-system project developing a coherent, inspectable computing environment under user authority. Established, appropriately licensed source is welcome when it fits the architecture.
+
+[![Native and browser verification](https://github.com/freneticphonetic/osmosis/actions/workflows/pages.yml/badge.svg)](https://github.com/freneticphonetic/osmosis/actions/workflows/pages.yml)
+
+## [Boot OS/mosis in your browser](https://freneticphonetic.github.io/osmosis/)
+
+The browser edition runs the compiled x86-64 guest through WebAssembly emulation. It is not a simulated shell or a reimplementation of the operating system in JavaScript. No local installation is required.
+
+Try this in one boot session:
+
+```text
+osmosis> cd /init
+osmosis> pwd
+/init
+osmosis> cat hello.txt
+hello from initramfs
+exit PID 2 status 0
+status 0
+osmosis> head ./hello.txt
+hello from initramfs
+exit PID 3 status 0
+status 0
+```
+
+Process IDs may vary. Run `selftest` to exercise process creation, descriptors, fault recovery and other kernel interfaces. The browser environment is ephemeral.
 
 ## Native interactive environment (v0.4.0 development)
 
-The native x86-64 kernel boots directly into a ring-3 serial userspace shell. It loads separate ELF64 executables from a read-only archive and supports timer scheduling, distinct virtual address spaces, process creation/wait/exit, child fault recovery, a page-backed kernel heap, multiple file descriptors, and bounded user-buffer validation. The shell launches independent utilities rather than implementing them in the kernel.
+The native x86-64 kernel boots into a ring-3 serial userspace shell. Independent ELF64 programs run in separate virtual address spaces rather than as kernel shell commands.
 
-This is a verified **interactive development OS**, not a daily-driver release. Its current console is serial, its filesystem is an embedded read-only archive, and it has no persistent storage, networking, broad drivers, graphical environment, SMP, or full POSIX compatibility. The original i386 regression path remains available.
+| Component | Current implementation |
+| --- | --- |
+| Architecture | x86-64 long mode; original i386 regression target retained |
+| Memory | Physical page allocator, page-backed kernel heap, separate process address spaces |
+| Processes | Timer scheduling, creation, wait, exit, child fault recovery |
+| Kernel ABI | 14 syscall interfaces, bounded user-buffer validation, multiple descriptors |
+| Filesystem | Embedded read-only archive, implicit directories, absolute and relative pathname resolution |
+| Working directories | Per-process cwd, inheritance, chdir/getcwd, shell cd and pwd |
+| Userspace | 17 ELF64 executables, including utilities and regression programs |
+| C runtime | Static libc archive, startup object and initial POSIX-oriented headers |
+| Verification | Automated QEMU guest regression and WebAssembly smoke test |
+
+The POSIX-oriented runtime is a limited **source compatibility** layer, not POSIX conformance or Linux/BSD binary compatibility. See [supported interfaces and limitations](docs/POSIX_SUBSET.md).
 
 ## Run and verify locally
 
@@ -27,21 +63,42 @@ At the native prompt:
 ```text
 help
 ls
-cat /init/hello.txt
-echo hello OS/mosis
+cd /init
+pwd
+cat hello.txt
+head ./hello.txt
+cd /
 run /bin/echo an independent program
+posixprobe alpha beta
 selftest
 exit
 ```
 
-Local builds do not require GitHub Actions. The experimental [browser build](web/README.md) uses GitHub Pages. See [development](docs/DEVELOPMENT.md), [native architecture](docs/NATIVE64.md), [interactive verification](docs/INTERACTIVE_VERIFICATION.md), and the [roadmap](docs/ROADMAP.md).
-
-`make` remains the original i386 build for compatibility. To use its interactive diagnostic shell:
+Local builds do not require GitHub Actions. The original i386 build remains the default `make` target:
 
 ```sh
 make
 ./scripts/qemu.sh -kernel build/kernel.bin -serial stdio
 ```
+
+## Development and verification
+
+The browser deployment workflow builds the native guest, runs the QEMU regression suite, builds the pinned WebAssembly emulator, runs a browser-engine smoke test under Node, and publishes the verified distribution to GitHub Pages.
+
+Human-directed exploratory testing complements automated regression checks. A passing emulated guest test is not a claim of physical hardware compatibility.
+
+- [Development guide](docs/DEVELOPMENT.md)
+- [Native architecture](docs/NATIVE64.md)
+- [Interactive verification](docs/INTERACTIVE_VERIFICATION.md)
+- [POSIX runtime](docs/POSIX_SUBSET.md)
+- [Browser edition](web/README.md)
+- [Roadmap](docs/ROADMAP.md)
+
+## Scope and direction
+
+OS/mosis is a verified interactive development OS, not an installable or daily-driver release. The native console is serial; storage is an embedded read-only archive. Persistent storage, physical-hardware boot validation, broad drivers, networking, a graphical environment, SMP and full POSIX compatibility are not established.
+
+A prospective next direction is bootable installation media for a deliberately selected hardware configuration, followed by persistent storage and independent disk boot. These are development objectives, not release commitments.
 
 ## Philosophy and provenance
 
