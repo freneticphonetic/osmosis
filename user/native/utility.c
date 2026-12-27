@@ -65,6 +65,10 @@ void _start(const char *arg){
     }
     if(call(OS_CLOSE,fd,0,0))quit(1);
     num((long)lines);say(" ");num((long)words);say(" ");num((long)bytes);say("\n");
+#elif UTIL == 10
+    (void)arg;
+    long ticks=call(OS_TICKS,0,0,0);
+    num(ticks);say(" ticks (approximately ");num(ticks/100);say(" seconds)\n");
 #else
 #error unknown utility
 #endif
