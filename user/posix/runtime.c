@@ -11,8 +11,7 @@ static long raw(long n,long a,long b,long c){
 }
 static long result(long r){if(r<0){errno=(int)-r;return -1;}return r;}
 int open(const char *p,int flags,...){
-    if(flags!=O_RDONLY){errno=(flags==O_WRONLY||flags==O_RDWR)?EROFS:EINVAL;return -1;}
-    return (int)result(raw(OS_OPEN,(long)p,0,0));
+    return (int)result(raw(OS_OPEN,(long)p,flags,0));
 }
 ssize_t read(int fd,void *p,size_t n){return result(raw(OS_READ,fd,(long)p,n>4096?4096:n));}
 ssize_t write(int fd,const void *p,size_t n){return result(raw(OS_WRITE,fd,(long)p,n>4096?4096:n));}

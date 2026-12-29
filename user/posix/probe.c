@@ -23,5 +23,11 @@ int main(int argc,char **argv){
     if(chdir("missing/..")!=-1||errno!=ENOENT)return fail();
     fd=open("./hello.txt",O_RDONLY);if(fd<0||close(fd))return fail();
     if(chdir("../..")||!getcwd(cwd,sizeof cwd)||strcmp(cwd,"/"))return fail();
+    fd=open("/tmp/probe",O_CREAT|O_RDWR|O_TRUNC,0600);if(fd<0)return fail();
+    if(write(fd,"abc",3)!=3||lseek(fd,5,SEEK_SET)!=5||write(fd,"z",1)!=1||close(fd))return fail();
+    fd=open("/tmp/probe",O_RDONLY);if(fd<0||read(fd,b,6)!=6||memcmp(b,"abc\0\0z",6)||close(fd))return fail();
+    fd=open("/tmp/probe",O_WRONLY|O_APPEND);if(fd<0||write(fd,"!",1)!=1||close(fd))return fail();
+    fd=open("/tmp/probe",O_RDONLY);if(fd<0||read(fd,b,7)!=7||memcmp(b,"abc\0\0z!",7)||close(fd))return fail();
+    if(open("/tmp/probe",O_CREAT|O_EXCL|O_RDWR,0600)!=-1||errno!=17)return fail();
     const char *s="POSIX subset PASS\n";return write(1,s,strlen(s))==(ssize_t)strlen(s)?0:1;
 }

@@ -4,7 +4,12 @@
 
 #define NTASK 16
 enum task_state { RUNNABLE, WAITING, ZOMBIE };
-struct file {const unsigned char *data;size_t size,offset;int used;};
+#define RAM_FILES 16
+#define RAM_CAP 16384
+struct ramfile {char path[OS_PATH_MAX];size_t size;unsigned char data[RAM_CAP];};
+static struct ramfile ram[RAM_FILES];
+static struct ramfile *ram_find(const char *path){for(unsigned i=0;i<RAM_FILES;i++)if(ram[i].path[0]&&!strcmp(ram[i].path,path))return &ram[i];return NULL;}
+struct file {const unsigned char *data;size_t size,offset;int used,flags;struct ramfile *node;};
 struct task {
     struct space vm;
     struct frame regs;
@@ -102,14 +107,14 @@ static int user_string(struct task *t,uintptr_t addr,char *dst,size_t cap){
 }
 /* Directories are implicit archive prefixes; root always exists. */
 static int directory(const char *path){
-    if(!strcmp(path,"/"))return 1;
+    if(!strcmp(path,"/")||!strcmp(path,"/tmp"))return 1;
     size_t len=strnlen(path,OS_PATH_MAX)-1;
     const char *name;
     for(unsigned i=0;archive_name(i,&name);i++)
         if(strnlen(name,OS_PATH_MAX)>len&&!memcmp(name,path+1,len)&&name[len]=='/')return 1;
     return 0;
 }
-static int resolve(struct task *t,const char *input,char *out){
+static int resolve_mode(struct task *t,const char *input,char *out,int create){
     if(!*input)return -2;
     strlcpy(out,*input=='/'?"/":t->cwd,OS_PATH_MAX);
     const char *p=input;
@@ -128,11 +133,12 @@ static int resolve(struct task *t,const char *input,char *out){
         if(len>1)out[len++]='/';
         copy(out+len,start,n);out[len+n]=0;
         const unsigned char *data;size_t size;
-        if(!directory(out)&&!archive_find(out+1,&data,&size))return -2;
+        if(!directory(out)&&!ram_find(out)&&!archive_find(out+1,&data,&size)&&!(create&&!*p))return -2;
         if(*p&&!directory(out))return -20;
     }
     return 0;
 }
+static int resolve(struct task *t,const char *input,char *out){return resolve_mode(t,input,out,0);}
 static int64_t syscall(struct task *t,struct frame *f){
     uintptr_t p=f->rsi;size_t n=f->rdx;uint64_t fd=f->rdi;
     switch(f->rax){
@@ -154,30 +160,53 @@ static int64_t syscall(struct task *t,struct frame *f){
     case OS_SEEK:{
         if(fd<3||fd>=OS_FD_MAX||!t->files[fd].used)return -9;
         struct file *file=&t->files[fd];
+        size_t limit=file->node?RAM_CAP:file->size;
+        if(file->node)file->size=file->node->size;
         uint64_t base;
         if(n==0)base=0;else if(n==1)base=file->offset;else if(n==2)base=file->size;else return -22;
         int64_t delta=(int64_t)p;
         uint64_t target;
         if(delta<0){uint64_t magnitude=0-(uint64_t)delta;if(magnitude>base)return -22;target=base-magnitude;}
-        else{if((uint64_t)delta>file->size-base)return -22;target=base+(uint64_t)delta;}
+        else{if(base>limit||(uint64_t)delta>limit-base)return -22;target=base+(uint64_t)delta;}
         file->offset=(size_t)target;return (int64_t)target;
     }
     case OS_WRITE:
-        if(fd!=1&&fd!=2)return -9;
         if(n>4096||!user_range(&t->vm,p,n,0))return -14;
-        serial_write((const char *)p,n);return n;
+        if(fd==1||fd==2){serial_write((const char *)p,n);return n;}
+        if(fd<3||fd>=OS_FD_MAX||!t->files[fd].used)return -9;
+        struct file *w=&t->files[fd];
+        if(!w->node||!(w->flags&3))return -9;
+        if(w->flags&1024)w->offset=w->node->size;
+        if(!n)return 0;
+        if(n>RAM_CAP-w->offset)return -28;
+        while(w->node->size<w->offset)w->node->data[w->node->size++]=0;
+        copy(w->node->data+w->offset,(const void *)p,n);w->offset+=n;
+        if(w->offset>w->node->size)w->node->size=w->offset;
+        return n;
     case OS_OPEN:{
         char name[OS_PATH_MAX];int rc=user_string(t,fd,name,sizeof name);
         if(rc)return rc;
         const unsigned char *data;size_t size;
-        char path[OS_PATH_MAX];rc=resolve(t,name,path);if(rc)return rc;
+        int flags=(int)p;
+        if(p>2047||(flags&~(3|64|128|512|1024))||(flags&3)==3||((flags&512)&&!(flags&3)))return -22;
+        char path[OS_PATH_MAX];rc=resolve_mode(t,name,path,flags&64);if(rc)return rc;
         if(directory(path))return -21;
-        if(!archive_find(path+1,&data,&size))return -2;
-        for(unsigned i=3;i<OS_FD_MAX;i++)if(!t->files[i].used){
-            t->files[i]=(struct file){.data=data,.size=size,.used=1};
-            return i;
+        unsigned i=3;while(i<OS_FD_MAX&&t->files[i].used)i++;
+        if(i==OS_FD_MAX)return -24;
+        struct ramfile *node=ram_find(path);
+        int archived=archive_find(path+1,&data,&size);
+        if((node||archived)&&(flags&64)&&(flags&128))return -17;
+        if(!node&&archived){if(flags&3)return -30;}
+        else if(!node){
+            if(!(flags&64))return -2;
+            if(memcmp(path,"/tmp/",5))return -30;
+            for(unsigned j=0;j<RAM_FILES;j++)if(!ram[j].path[0]){node=&ram[j];break;}
+            if(!node)return -28;
+            strlcpy(node->path,path,sizeof node->path);node->size=0;
         }
-        return -24;
+        if(node){if(flags&512)node->size=0;data=node->data;size=node->size;}
+        t->files[i]=(struct file){.data=data,.size=size,.used=1,.flags=flags,.node=node};
+        return i;
     }
     case OS_READ:
         if(n>4096)return -22;
@@ -197,6 +226,9 @@ static int64_t syscall(struct task *t,struct frame *f){
         if(fd<3||fd>=OS_FD_MAX||!t->files[fd].used)return -9;
         {
             struct file *file=&t->files[fd];
+            if((file->flags&3)==1)return -9;
+            if(file->node)file->size=file->node->size;
+            if(file->offset>=file->size)return 0;
             if(n>file->size-file->offset)n=file->size-file->offset;
             if(!user_range(&t->vm,p,n,1))return -14;
             copy((void *)p,file->data+file->offset,n);file->offset+=n;return n;
@@ -214,7 +246,13 @@ static int64_t syscall(struct task *t,struct frame *f){
     }
     case OS_READDIR:{
         const char *name;
-        if(fd>UINT32_MAX||!archive_name((unsigned)fd,&name))return 0;
+        if(fd>UINT32_MAX)return 0;
+        if(!archive_name((unsigned)fd,&name)){
+            unsigned count=0;while(archive_name(count,&name))count++;
+            uint64_t index=fd-count;name=NULL;
+            for(unsigned j=0;j<RAM_FILES;j++)if(ram[j].path[0]){if(!index){name=ram[j].path+1;break;}index--;}
+            if(!name)return 0;
+        }
         size_t len=strnlen(name,OS_PATH_MAX);
         if(n<len+1)return -22;
         if(!user_range(&t->vm,p,len+1,1))return -14;

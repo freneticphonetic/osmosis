@@ -16,6 +16,11 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+      - name: Fetch pinned historical vi source only
+        run: |
+          git submodule update --init --depth 1 vendor/heirloom-ex-vi
+          test "$(git -C vendor/heirloom-ex-vi rev-parse HEAD)" = "$(git rev-parse HEAD:vendor/heirloom-ex-vi)"
+          test -f vendor/heirloom-ex-vi/LICENSE
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
