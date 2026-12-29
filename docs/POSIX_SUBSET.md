@@ -13,3 +13,7 @@ Native regression and WASM smoke test require the POSIX subset probe. The native
 Next: improve startup ABI, add a userspace allocator and stat, then evaluate pinned upstream libc components and portable BSD utilities against explicit dependency and licensing inventories. Do not import a whole libc before its required kernel interfaces are understood.
 
 Directories are implicit archive prefixes, not writable directory objects. Each process inherits its parent's cwd and changes it independently. Root clamps parent traversal. Directory opens are rejected; directory enumeration remains the original flat archive listing. Paths are limited to 63 bytes plus NUL. getcwd requires a caller-provided buffer. Shell cd without an argument selects root, not HOME.
+
+## Kernel foundation increment
+
+Guest address spaces now grow an independent page-backed program break with bounded `sbrk` and rollback on allocation failure. A basic console-line mode and terminal settings interface is added (ICANON/ECHO, 80×24 default); this is not full POSIX termios or a real terminal emulator. Metadata syscalls provide stat and fstat for the archive, RAM files and terminal. Volatile `/tmp` supports unlink, rename and ftruncate, including unlink-while-open descriptor lifetimes. POSIX conformance is not claimed.
