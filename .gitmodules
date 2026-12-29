@@ -1,0 +1,3 @@
+[submodule "vendor/heirloom-ex-vi"]
+	path = vendor/heirloom-ex-vi
+	url = https://github.com/n-t-roff/heirloom-ex-vi.git
