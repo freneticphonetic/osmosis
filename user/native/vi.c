@@ -19,7 +19,7 @@ static void erase(size_t a,size_t b){if(a>=b)return;for(size_t i=b;i<len;i++)buf
 static void show(void){size_t a=start(pos),b=end(pos);say("line: ");write_bytes(buf+a,b-a);say("\n");}
 void _start(const char *arg){
  if(equal(arg,"-h")){say("usage: vi [PATH]\nCommands: h l j k 0 $ i a dd x G gg :p :q :q! :w\nInsert mode: submit text lines; . returns to command mode.\n");quit(0);}
- if(*arg){long fd=call(OS_OPEN,(long)arg,0,0);if(fd<0){say("vi: cannot open file\n");quit(1);}long n=0;while(len<CAP&&(n=call(OS_READ,fd,(long)(buf+len),CAP-len))>0)len+=(size_t)n;
+ if(*arg){long fd=call(OS_OPEN,(long)arg,0,0);if(fd<0){say("vi: cannot open file\n");quit(1);}long n=0;while(len<CAP&&(n=call(OS_READ,fd,(long)(buf+len),CAP-len>4096?4096:CAP-len))>0)len+=(size_t)n;
  char extra;if(len==CAP&&call(OS_READ,fd,(long)&extra,1)!=0){say("vi: file too large\n");quit(1);}if(len<CAP&&n<0){say("vi: read failed\n");quit(1);}call(OS_CLOSE,fd,0,0);}
  say("vi: serial modal editor (read-only filesystem; edits in RAM)\n");show();
  int mode=0;
