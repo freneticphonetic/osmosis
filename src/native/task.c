@@ -182,7 +182,13 @@ static int64_t syscall(struct task *t,struct frame *f){
     case OS_READ:
         if(n>4096)return -22;
         if(fd==0){
-            if(t->pid!=1)return -9;
+            /* Only the foreground wait chain owns serial input. */
+            struct task *owner=t;
+            while(owner->pid!=1){
+                int ps=slot_for(owner->parent);
+                if(ps<0||tasks[ps]->state!=WAITING||tasks[ps]->waiting_for!=owner->pid)return -9;
+                owner=tasks[ps];
+            }
             if(!user_range(&t->vm,p,n,1))return -14;
             size_t i=0;int c;
             while(i<n&&(c=serial_get())>=0)((char *)p)[i++]=(char)c;

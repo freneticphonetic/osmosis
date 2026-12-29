@@ -54,3 +54,7 @@ User pointers and page permissions are checked before access. Read/write size is
 ## mist — German profanity utility
 
 `mist` is a native freestanding ELF64 command in `/bin`, with intensity flags `-1` through `-4`, road rage `-r`, developer mode `-d`, translation `-t`, stderr `-e`, repetition `-n COUNT`, exit status `-x STATUS`, database listing `-l`, help `-h` and version `-v`. Options are separate tokens. Random selection uses guest ticks and PID, not cryptographic entropy. Both output descriptors currently share the serial console. UTF-8 output is emitted as bytes. The guest verification script exercises the utility; results depend on the build run.
+
+## Manual pages and pagers
+
+Native `man`, `more`, and `less` read archive files. Manuals are plain text in `/usr/share/man/man1`; `man -c NAME` bypasses paging. Pagers use 20 rows and nominal 80 columns, Enter for one row, space for a page, q to quit, and less supports b for back. Browser input submits a line, so enter the key then Send. Serial input is restricted to PID 1 and its foreground wait chain. No pipes, terminal sizing, roff formatting or search yet. Guest tests cover manual lookup and interactive quit.

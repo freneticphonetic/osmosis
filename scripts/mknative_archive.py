@@ -26,4 +26,7 @@ with Path(sys.argv[1]).open("wb") as out:
     struct.pack_into("<Q", bad, header+32, memsz+1)
     write_entry(out, "test/bad-elf", bad)
     write_entry(out, "init/hello.txt", Path("initramfs/hello.txt").read_bytes())
+    for page in sorted(Path("initramfs/man").glob("man*/*")):
+        if page.is_file():
+            write_entry(out, "usr/share/man/" + page.relative_to("initramfs/man").as_posix(), page.read_bytes())
     out.write(bytes(68))
