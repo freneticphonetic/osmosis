@@ -4,7 +4,9 @@
 #endif
 static long key(void){
  char c;
- for(;;){long n=call(OS_READ,0,(long)&c,1);if(n==-11){call(OS_YIELD,0,0,0);continue;}if(n!=1)return -1;if(c!='\r')return (unsigned char)c;}
+ for(;;){long n=call(OS_READ,0,(long)&c,1);if(n==-11){call(OS_YIELD,0,0,0);continue;}if(n!=1)return -1;if(c=='\n'||c=='\r')return '\n';
+  if(c=='q'||c=='b'||c==' '){char tail;for(;;){long r=call(OS_READ,0,(long)&tail,1);if(r==-11){call(OS_YIELD,0,0,0);continue;}if(r!=1)return -1;if(tail=='\n'||tail=='\r')break;}return (unsigned char)c;}
+  return (unsigned char)c;}
 }
 static long page(long fd,long offset,int rows){
  if(call(OS_SEEK,fd,offset,0)<0)return -1;
@@ -31,7 +33,7 @@ void _start(const char *arg){
   if(pos>=end&&!BACKWARD)break;
   if(used<256)history[used++]=start;
   for(;;){
-   say(pos>=end?"(END) [q quit, b back]\n":"--More-- [Enter line, space page, q quit, b back]\n");
+   say(pos>=end?"(END) [q quit, b back; Enter to submit]\n":"--More-- [Enter line, space+Enter page, q+Enter quit, b+Enter back]\n");
    long c=key();if(c<0)quit(1);
    if(c=='q'){call(OS_CLOSE,fd,0,0);quit(0);}
    if(c=='b'&&BACKWARD){if(used>1)used--;pos=used?history[--used]:0;rows=20;break;}

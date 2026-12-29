@@ -58,3 +58,5 @@ User pointers and page permissions are checked before access. Read/write size is
 ## Manual pages and pagers
 
 Native `man`, `more`, and `less` read archive files. Manuals are plain text in `/usr/share/man/man1`; `man -c NAME` bypasses paging. Pagers use 20 rows and nominal 80 columns, Enter for one row, space for a page, q to quit, and less supports b for back. Browser input submits a line, so enter the key then Send. Serial input is restricted to PID 1 and its foreground wait chain. No pipes, terminal sizing, roff formatting or search yet. Guest tests cover manual lookup and interactive quit.
+
+Pager control keys q, b and space are line-submitted (follow with Enter), matching the browser serial form and preventing a trailing newline from reaching the shell.
