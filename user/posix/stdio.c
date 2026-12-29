@@ -63,7 +63,7 @@ int fgetc(FILE *f){
     if(f->ungot>=0){int c=f->ungot;f->ungot=-1;return c;}
     unsigned char c;ssize_t n=read(f->fd,&c,1);
     if(n==1)return c;
-    if(n<0)f->error=1;else f->eof=1;
+    if(n<0){f->error=1;}else{f->eof=1;}
     return EOF;
 }
 int getchar(void){return fgetc(stdin);}

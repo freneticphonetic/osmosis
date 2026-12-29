@@ -16,7 +16,9 @@ long strtol(const char *s,char **end,int base){
     if(base==16&&*p=='0'&&(p[1]=='x'||p[1]=='X'))p+=2;
     const char *first=p;unsigned long v=0;
     while(*p){int d=(*p>='0'&&*p<='9')?*p-'0':(*p>='a'&&*p<='z')?*p-'a'+10:(*p>='A'&&*p<='Z')?*p-'A'+10:99;
-        if(d>=base)break;v=v*(unsigned)base+(unsigned)d;p++;
+        if(d>=base){break;}
+        v=v*(unsigned)base+(unsigned)d;
+        p++;
     }
     if(end)*end=(char *)(p==first?s:p);
     return neg?-(long)v:(long)v;
