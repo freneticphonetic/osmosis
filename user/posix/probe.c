@@ -6,6 +6,10 @@
 #include <sys/stat.h>
 #include <termios.h>
 #include <sys/ioctl.h>
+#include <signal.h>
+#include <sys/wait.h>
+static volatile int signal_seen;
+static void handler(int signum){signal_seen=signum;}
 static int fail(void){const char *s="POSIX subset FAIL\n";write(2,s,strlen(s));return 1;}
 int main(int argc,char **argv){
     if(argc!=3||strcmp(argv[1],"alpha")||strcmp(argv[2],"beta")||argv[3])return fail();
@@ -57,5 +61,18 @@ int main(int argc,char **argv){
     free(fresh);
     if(!strstr("historical vi","vi")||strcmp(strdup("working"),"working"))return fail();
     if(sbrk(0)==(void *)-1)return fail();
+    if(signal(SIGUSR1,handler)==(sighandler_t)-1||raise(SIGUSR1)||signal_seen!=SIGUSR1)return fail();
+    if(signal(SIGUSR1,SIG_IGN)==(sighandler_t)-1||raise(SIGUSR1))return fail();
+    int ends[2];if(pipe(ends))return fail();
+    pid_t kid=fork();if(kid<0)return fail();
+    if(!kid){close(ends[0]);if(write(ends[1],"child",5)!=5)_exit(21);close(ends[1]);_exit(23);}
+    close(ends[1]);if(read(ends[0],b,5)!=5||memcmp(b,"child",5)||close(ends[0]))return fail();
+    int status;if(waitpid(kid,&status,0)!=kid||!WIFEXITED(status)||WEXITSTATUS(status)!=23)return fail();
+    kid=fork();if(kid<0)return fail();
+    if(!kid){char *args[]={"echo","fork-exec",NULL};execv("/bin/echo",args);_exit(127);}
+    if(waitpid(kid,&status,0)!=kid||WEXITSTATUS(status)!=0)return fail();
+    kid=fork();if(kid<0)return fail();
+    if(!kid){for(;;)getpid();}
+    if(kill(kid,SIGTERM)||waitpid(kid,&status,0)!=kid||WEXITSTATUS(status)!=143)return fail();
     const char *s="POSIX subset PASS\n";return write(1,s,strlen(s))==(ssize_t)strlen(s)?0:1;
 }

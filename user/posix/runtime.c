@@ -93,7 +93,8 @@ int execv(const char *path,char *const argv[]){
     char arguments[128];size_t cursor=0;
     if(argv)for(unsigned i=1;argv[i];i++){
         size_t n=strlen(argv[i]);if(cursor+n+2>sizeof arguments){errno=EINVAL;return -1;}
-        if(cursor)arguments[cursor++]=' ';memcpy(arguments+cursor,argv[i],n);cursor+=n;
+        if(cursor){arguments[cursor++]=' ';}
+        memcpy(arguments+cursor,argv[i],n);cursor+=n;
     }
     arguments[cursor]=0;
     return (int)result(raw(OS_EXEC,(long)path,(long)arguments,0));

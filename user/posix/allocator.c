@@ -3,7 +3,7 @@
 #include <errno.h>
 #include <string.h>
 #include <stdint.h>
-struct block {size_t bytes;struct block *next;unsigned free,reserved;};
+struct block {size_t bytes;struct block *next;unsigned free,reserved;uintptr_t padding;};
 _Static_assert(sizeof(struct block)%16==0,"allocator header alignment");
 static struct block *head;
 static size_t align16(size_t n){return (n+15)&~(size_t)15;}
@@ -44,7 +44,8 @@ void free(void *ptr){
 void *calloc(size_t n,size_t size){
     if(size&&n>(size_t)-1/size){errno=ENOMEM;return NULL;}
     size_t total=n*size;void *p=malloc(total);
-    if(p)memset(p,0,total);return p;
+    if(p){memset(p,0,total);}
+    return p;
 }
 void *realloc(void *p,size_t size){
     if(!p)return malloc(size);
