@@ -10,7 +10,7 @@ Each process has an independently protected 2 MiB user virtual window with a gua
 
 ## Files and metadata
 
-The signed kernel archive remains immutable. A volatile shared `/tmp` filesystem holds up to 16 files of 16 KiB each. File operations include open/create, exclusive create, read/write, append, truncate, seek, rename, unlink, and unlink-while-open lifetime semantics. `stat` and `fstat` report size, mode and link count; conventional permissions are descriptive and **not enforced**. Implicit archive directories and `/tmp` have no mkdir/rmdir, mount or persistence. Paths are at most 63 UTF-8 bytes plus NUL; file transfers are limited to 4096 bytes per syscall.
+The embedded kernel archive remains immutable. A volatile shared `/tmp` filesystem holds up to 16 files of 16 KiB each. File operations include open/create, exclusive create, read/write, append, truncate, seek, rename, unlink, and unlink-while-open lifetime semantics. `stat` and `fstat` report size, mode and link count; conventional permissions are descriptive and **not enforced**. Implicit archive directories and `/tmp` have no mkdir/rmdir, mount or persistence. Paths are at most 63 UTF-8 bytes plus NUL; file transfers are limited to 4096 bytes per syscall.
 
 ## Processes, pipes, signals
 
