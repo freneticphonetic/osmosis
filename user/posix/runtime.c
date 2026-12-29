@@ -2,8 +2,13 @@
 #include <fcntl.h>
 #include <errno.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <termios.h>
+#include <sys/ioctl.h>
+#include <stdarg.h>
 #include "osmosis/native/abi.h"
 int errno;
+static unsigned tty_rows=24,tty_cols=80;
 static long raw(long n,long a,long b,long c){
     long ret;
     __asm__ volatile("int $0x80":"=a"(ret):"a"(n),"D"(a),"S"(b),"d"(c):"memory","cc");
@@ -15,6 +20,43 @@ int open(const char *p,int flags,...){
 }
 ssize_t read(int fd,void *p,size_t n){return result(raw(OS_READ,fd,(long)p,n>4096?4096:n));}
 ssize_t write(int fd,const void *p,size_t n){return result(raw(OS_WRITE,fd,(long)p,n>4096?4096:n));}
+void *sbrk(intptr_t n){long r=raw(OS_SBRK,(long)n,0,0);return r<0?(errno=(int)-r,(void *)-1):(void *)(uintptr_t)r;}
+int stat(const char *path,struct stat *out){return (int)result(raw(OS_STAT,(long)path,(long)out,0));}
+int fstat(int fd,struct stat *out){return (int)result(raw(OS_FSTAT,fd,(long)out,0));}
+int unlink(const char *path){return (int)result(raw(OS_UNLINK,(long)path,0,0));}
+int rename(const char *a,const char *b){return (int)result(raw(OS_RENAME,(long)a,(long)b,0));}
+int ftruncate(int fd,off_t n){if(n<0){errno=EINVAL;return -1;}return (int)result(raw(OS_FTRUNC,fd,n,0));}
+int isatty(int fd){struct os_tty_state t;return raw(OS_TTY_GET,fd,(long)&t,0)==0?1:(errno=ENOTTY,0);}
+int tcgetattr(int fd,struct termios *out){
+    if(!out){errno=EFAULT;return -1;}
+    struct os_tty_state t;
+    if(result(raw(OS_TTY_GET,fd,(long)&t,0))<0)return -1;
+    memset(out,0,sizeof *out);out->c_lflag=t.flags;
+    tty_rows=t.rows;tty_cols=t.cols;return 0;
+}
+int tcsetattr(int fd,int action,const struct termios *cfg){
+    if(!cfg){errno=EFAULT;return -1;}
+    if(action!=TCSANOW&&action!=TCSADRAIN&&action!=TCSAFLUSH){errno=EINVAL;return -1;}
+    if(cfg->c_lflag&~(ICANON|ECHO)){errno=EINVAL;return -1;}
+    struct os_tty_state t={cfg->c_lflag,tty_rows,tty_cols};
+    return (int)result(raw(OS_TTY_SET,fd,(long)&t,0));
+}
+void cfmakeraw(struct termios *cfg){if(cfg){cfg->c_lflag&=~(ICANON|ECHO);}}
+int ioctl(int fd,unsigned long request,...){
+    va_list ap;va_start(ap,request);void *arg=va_arg(ap,void *);va_end(ap);
+    if(!arg){errno=EFAULT;return -1;}
+    struct os_tty_state t;
+    if(result(raw(OS_TTY_GET,fd,(long)&t,0))<0)return -1;
+    if(request==TIOCGWINSZ){
+        struct winsize *w=arg;w->ws_row=(unsigned short)t.rows;w->ws_col=(unsigned short)t.cols;w->ws_xpixel=w->ws_ypixel=0;return 0;
+    }
+    if(request==TIOCSWINSZ){
+        struct winsize *w=arg;t.rows=w->ws_row;t.cols=w->ws_col;
+        if(result(raw(OS_TTY_SET,fd,(long)&t,0))<0)return -1;
+        tty_rows=t.rows;tty_cols=t.cols;return 0;
+    }
+    errno=EINVAL;return -1;
+}
 int close(int fd){return (int)result(raw(OS_CLOSE,fd,0,0));}
 off_t lseek(int fd,off_t off,int whence){return result(raw(OS_SEEK,fd,off,whence));}
 pid_t getpid(void){return (pid_t)raw(OS_GETPID,0,0,0);}

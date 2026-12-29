@@ -314,7 +314,7 @@ static int64_t syscall(struct task *t,struct frame *f){
                     while(tty_len<sizeof tty_line&&(c=serial_get())>=0){
                         tty_line[tty_len++]=(char)c;
                         if(tty.flags&OS_TTY_ECHO){char one=(char)c;serial_write(&one,1);}
-                        if(c=='\\n'||c=='\\r'||tty_len==sizeof tty_line){tty_ready=tty_len;break;}
+                        if(c=='\n'||c=='\r'||tty_len==sizeof tty_line){tty_ready=tty_len;break;}
                     }
                 }
                 if(tty_ready){
