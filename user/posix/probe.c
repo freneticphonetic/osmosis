@@ -8,6 +8,9 @@
 #include <sys/ioctl.h>
 #include <signal.h>
 #include <sys/wait.h>
+#include <stdio.h>
+#include <ctype.h>
+#include <time.h>
 static volatile int signal_seen;
 static void handler(int signum){signal_seen=signum;}
 static int fail(void){const char *s="POSIX subset FAIL\n";write(2,s,strlen(s));return 1;}
@@ -74,5 +77,13 @@ int main(int argc,char **argv){
     kid=fork();if(kid<0)return fail();
     if(!kid){for(;;)getpid();}
     if(kill(kid,SIGTERM)||waitpid(kid,&status,0)!=kid||WEXITSTATUS(status)!=143)return fail();
+    FILE *stream=fopen("/tmp/stdio","w+");if(!stream)return fail();
+    if(fprintf(stream,"%s %d %x","stdio",17,31)!=11)return fail();
+    if(fseek(stream,0,SEEK_SET))return fail();
+    char line[32];if(!fgets(line,sizeof line,stream)||strcmp(line,"stdio 17 1f")||fclose(stream))return fail();
+    if(snprintf(line,sizeof line,"%04d %s",42,"ok")!=7||strcmp(line,"0042 ok"))return fail();
+    if(!isalpha('A')||!isdigit('9')||tolower('X')!='x'||toupper('p')!='P')return fail();
+    struct timespec clock;
+    if(clock_gettime(CLOCK_MONOTONIC,&clock)||clock.tv_nsec<0||clock.tv_nsec>=1000000000L)return fail();
     const char *s="POSIX subset PASS\n";return write(1,s,strlen(s))==(ssize_t)strlen(s)?0:1;
 }

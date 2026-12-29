@@ -21,3 +21,7 @@ Guest address spaces now grow an independent page-backed program break with boun
 ## Process, signal and pipe stage
 
 Added copy-on-fork address spaces, process-preserving exec of static guest ELF programs, child waiting, a bounded kernel pipe ring and descriptor duplication. File descriptor inheritance is supported, but regular-file offsets are currently copied rather than shared open-file descriptions. Signals support process-directed delivery, default termination, ignore, one active user handler and explicit return restoration. Signals are not yet POSIX-complete (no signal masks, sigaction, groups or complete wait status). Pipe operations are limited to 4096 bytes in flight, use yielding wrappers for blocking operations and have no nonblocking/poll/select support. The guest runtime's exec arguments remain whitespace-flattened with no environment or quoting; waitpid currently supports only specific child PID with options=0. `wait()` deliberately reports ENOSYS rather than returning false success. This remains a porting foundation, not POSIX conformance.
+
+## libc I/O and utility stage
+
+Added a small unbuffered stdio implementation (FILE, fopen/fclose/fread/fwrite/fgetc/fputc/fgets/fputs, fseek/ftell, printf/fprintf/vfprintf/snprintf/vsnprintf), ASCII ctype helpers, and CLOCK_MONOTONIC based on PIT ticks. Floating-point formatting, locale, setvbuf buffering, thread safety, and realtime clock are absent. errno values and function coverage are incomplete. The vi port will require more than this; this stage is separately testable in the guest.
