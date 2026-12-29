@@ -8,7 +8,7 @@ NATIVE_FLAGS := -m64 -march=x86-64 -mtune=generic -fcf-protection=none -std=gnu1
 NATIVE_C := $(wildcard src/native/*.c src/arch/x86_64/*.c vendor/freebsd/libkern/*.c)
 NATIVE_S := $(wildcard src/arch/x86_64/*.S) src/native/images.S
 NATIVE_OBJS := $(addprefix $(NATIVE_DIR)/,$(NATIVE_C:.c=.o) $(NATIVE_S:.S=.o))
-TASKS := $(addprefix $(NATIVE_DIR)/,task1.elf task2.elf task3.elf shell.elf ls.elf cat.elf echo.elf trap.elf orphan.elf quiet.elf selftest.elf uname.elf pid.elf wc.elf uptime.elf posixprobe.elf head.elf)
+TASKS := $(addprefix $(NATIVE_DIR)/,task1.elf task2.elf task3.elf shell.elf ls.elf cat.elf echo.elf trap.elf orphan.elf quiet.elf selftest.elf uname.elf pid.elf wc.elf uptime.elf posixprobe.elf head.elf mist.elf)
 USER_LINK := -nostdlib -no-pie -Wl,--build-id=none,-T,user/native/linker.ld
 USER_LIBS := $(NATIVE_DIR)/vendor/freebsd/libkern/strcmp.o $(NATIVE_DIR)/vendor/freebsd/libkern/strlcpy.o
 USER_DEPS := user/native/lib.h user/native/linker.ld include/osmosis/native/abi.h $(USER_LIBS)
@@ -28,6 +28,9 @@ $(NATIVE_DIR)/task%.elf: user/native/demo.c $(USER_DEPS)
 	@mkdir -p $(@D)
 	$(CC64) $(NATIVE_FLAGS) -DTASK_ID=$* $(USER_LINK) $< $(USER_LIBS) -o $@
 $(NATIVE_DIR)/shell.elf: user/native/shell.c $(USER_DEPS)
+	@mkdir -p $(@D)
+	$(CC64) $(NATIVE_FLAGS) $(USER_LINK) $< $(USER_LIBS) -o $@
+$(NATIVE_DIR)/mist.elf: user/native/mist.c $(USER_DEPS)
 	@mkdir -p $(@D)
 	$(CC64) $(NATIVE_FLAGS) $(USER_LINK) $< $(USER_LIBS) -o $@
 $(NATIVE_DIR)/selftest.elf: user/native/selftest.c $(USER_DEPS)

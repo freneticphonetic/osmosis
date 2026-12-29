@@ -50,3 +50,7 @@ User pointers and page permissions are checked before access. Read/write size is
 ## Verification
 
 `make run64` provides the live serial shell. `make qemu64` drives the same guest console via local QEMU pipes, validates command results and protection-fault addresses/error bits, checks repeated spawn/wait, file descriptor and task table exhaustion, orphan reaping, and compares physical page counts. It requires both serial success marker and actual emulator exit status 33. See [interactive verification](INTERACTIVE_VERIFICATION.md). The i386 build remains a verified regression path.
+
+## mist — German profanity utility
+
+`mist` is a native freestanding ELF64 command in `/bin`, with intensity flags `-1` through `-4`, road rage `-r`, developer mode `-d`, translation `-t`, stderr `-e`, repetition `-n COUNT`, exit status `-x STATUS`, database listing `-l`, help `-h` and version `-v`. Options are separate tokens. Random selection uses guest ticks and PID, not cryptographic entropy. Both output descriptors currently share the serial console. UTF-8 output is emitted as bytes. The guest verification script exercises the utility; results depend on the build run.
