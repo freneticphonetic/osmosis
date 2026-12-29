@@ -60,3 +60,7 @@ User pointers and page permissions are checked before access. Read/write size is
 Native `man`, `more`, and `less` read archive files. Manuals are plain text in `/usr/share/man/man1`; `man -c NAME` bypasses paging. Pagers use 20 rows and nominal 80 columns, Enter for one row, space for a page, q to quit, and less supports b for back. Browser input submits a line, so enter the key then Send. Serial input is restricted to PID 1 and its foreground wait chain. No pipes, terminal sizing, roff formatting or search yet. Guest tests cover manual lookup and interactive quit.
 
 Pager control keys q, b and space are line-submitted (follow with Enter), matching the browser serial form and preventing a trailing newline from reaching the shell.
+
+## Experimental vi
+
+Native `/bin/vi` is a line-submitted modal editor with an 8192-byte RAM buffer, existing-file loading, insertion, movement, deletion, printing and dirty-buffer protection. Each command requires Enter; a line containing only `.` exits insert mode. The archive is read-only, so saving is explicitly rejected. Full-screen terminal control, persistent writes, undo and search remain future work. See `man vi`.

@@ -1,0 +1,15 @@
+VI(1)    OS/mosis    VI(1)
+
+NAME
+    vi - experimental serial modal editor
+SYNOPSIS
+    vi [PATH]
+DESCRIPTION
+    Edit an in-memory buffer of up to 8192 bytes.
+    Submit each command with Enter. i/a enter insert mode;
+    submit text lines; a line containing only . leaves insert mode.
+    h/l move by byte, j/k by line, 0/$ to line boundaries,
+    gg/G to first/last line, x deletes a byte, dd deletes a line.
+    :p prints buffer, :q quits clean buffer, :q! discards changes.
+    :w and :wq report read-only filesystem; saving is not supported.
+    This is a vi-inspired subset, not full-screen POSIX vi.
