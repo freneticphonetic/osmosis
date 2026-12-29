@@ -37,11 +37,11 @@ The native x86-64 kernel boots into a ring-3 serial userspace shell. Independent
 | Architecture | x86-64 long mode; original i386 regression target retained |
 | Memory | Physical page allocator, page-backed kernel heap, separate process address spaces |
 | Processes | Timer scheduling, creation, wait, exit, child fault recovery |
-| Kernel ABI | 14 syscall interfaces, bounded user-buffer validation, multiple descriptors |
-| Filesystem | Embedded read-only archive, implicit directories, absolute and relative pathname resolution |
+| Kernel ABI | 31 syscall interfaces, bounded user-buffer validation, multiple descriptors |
+| Filesystem | Immutable archive plus volatile writable /tmp, per-process descriptors, stat/rename/unlink |
 | Working directories | Per-process cwd, inheritance, chdir/getcwd, shell cd and pwd |
-| Userspace | 17 ELF64 executables, including utilities and regression programs |
-| C runtime | Static libc archive, startup object and initial POSIX-oriented headers |
+| Userspace | 22 ELF64 executables, including utilities and regression programs |
+| C runtime | Static libc with allocator, stdio, ctype, fork/exec/pipes/signals and POSIX-style headers |
 | Verification | Automated QEMU guest regression and WebAssembly smoke test |
 
 The POSIX-oriented runtime is a limited **source compatibility** layer, not POSIX conformance or Linux/BSD binary compatibility. See [supported interfaces and limitations](docs/POSIX_SUBSET.md).
@@ -96,7 +96,7 @@ Human-directed exploratory testing complements automated regression checks. A pa
 
 ## Scope and direction
 
-OS/mosis is a verified interactive development OS, not an installable or daily-driver release. The native console is serial; storage is an embedded read-only archive. Persistent storage, physical-hardware boot validation, broad drivers, networking, a graphical environment, SMP and full POSIX compatibility are not established.
+OS/mosis is a verified interactive development OS, not an installable or daily-driver release. The native console is serial; storage is an immutable archive plus an ephemeral writable /tmp. Persistent storage, physical-hardware boot validation, broad drivers, networking, a graphical environment, SMP and full POSIX compatibility are not established.
 
 A prospective next direction is bootable installation media for a deliberately selected hardware configuration, followed by persistent storage and independent disk boot. These are development objectives, not release commitments.
 

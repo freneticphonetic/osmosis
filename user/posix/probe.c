@@ -48,12 +48,23 @@ int main(int argc,char **argv){
     fd=open("/tmp/renamed",O_RDONLY);if(fd<0||fstat(fd,&st)||st.st_size!=7||close(fd))return fail();
     if(unlink("/tmp/renamed")||stat("/tmp/renamed",&st)!=-1)return fail();
     if(unlink("/init/hello.txt")!=-1||errno!=EROFS)return fail();
+    fd=open("/tmp/unlinked",O_CREAT|O_RDWR|O_TRUNC,0600);
+    if(fd<0||write(fd,"live",4)!=4||unlink("/tmp/unlinked")||lseek(fd,0,SEEK_SET)!=0||read(fd,b,4)!=4||memcmp(b,"live",4)||close(fd))return fail();
+    if(stat("/tmp/unlinked",&st)!=-1||errno!=ENOENT)return fail();
     fd=open("/tmp/truncate",O_CREAT|O_RDWR|O_TRUNC,0600);
     if(fd<0||ftruncate(fd,10)||fstat(fd,&st)||st.st_size!=10||close(fd))return fail();
     struct termios settings;
     if(!isatty(0)||tcgetattr(0,&settings)||!(settings.c_lflag&ICANON))return fail();
     struct winsize window;
     if(ioctl(0,TIOCGWINSZ,&window)||window.ws_col!=80||window.ws_row!=24)return fail();
+    struct termios saved=settings;
+    cfmakeraw(&settings);
+    if(tcsetattr(0,TCSANOW,&settings)||tcgetattr(0,&settings)||(settings.c_lflag&ICANON))return fail();
+    if(tcsetattr(0,TCSANOW,&saved))return fail();
+    struct winsize original_window=window;
+    window.ws_col=100;
+    if(ioctl(0,TIOCSWINSZ,&window)||ioctl(0,TIOCGWINSZ,&window)||window.ws_col!=100)return fail();
+    if(ioctl(0,TIOCSWINSZ,&original_window))return fail();
     void *old=sbrk(0);if(old==(void *)-1)return fail();
     char *m=malloc(160);if(!m||!((unsigned long)m%16==0))return fail();
     memset(m,'q',160);char *grown=realloc(m,300);
@@ -66,6 +77,14 @@ int main(int argc,char **argv){
     if(sbrk(0)==(void *)-1)return fail();
     if(signal(SIGUSR1,handler)==(sighandler_t)-1||raise(SIGUSR1)||signal_seen!=SIGUSR1)return fail();
     if(signal(SIGUSR1,SIG_IGN)==(sighandler_t)-1||raise(SIGUSR1))return fail();
+    int dup_ends[2];if(pipe(dup_ends))return fail();
+    int copied=dup(dup_ends[1]);
+    if(copied<0||dup2(dup_ends[1],7)!=7||write(7,"D",1)!=1||close(7)||close(copied)||close(dup_ends[1]))return fail();
+    if(read(dup_ends[0],b,1)!=1||b[0]!='D'||close(dup_ends[0]))return fail();
+    int memory_marker=17;pid_t isolated=fork();if(isolated<0)return fail();
+    if(!isolated){memory_marker=29;_exit(memory_marker);}
+    int isolation_status;
+    if(waitpid(isolated,&isolation_status,0)!=isolated||memory_marker!=17||WEXITSTATUS(isolation_status)!=29)return fail();
     int ends[2];if(pipe(ends))return fail();
     pid_t kid=fork();if(kid<0)return fail();
     if(!kid){close(ends[0]);if(write(ends[1],"child",5)!=5)_exit(21);close(ends[1]);_exit(23);}

@@ -1,27 +1,31 @@
-# POSIX-oriented userspace runtime
+# POSIX-oriented guest runtime
 
-This is a deliberately limited source compatibility layer, not POSIX conformance or Linux/BSD binary compatibility.
+OS/mosis offers an experimentally tested **subset** of POSIX-style source interfaces, not POSIX conformance and not Linux/FreeBSD binary compatibility. Programs use a native `int 0x80` ABI with separately linked static ELF64 images.
 
-Build with `make native`. The runtime archive is `build/native/posix/libc.a`, startup object is `build/native/posix/crt.o`, and public headers are under `user/posix/include`. The native.mk rules for head and posixprobe are examples of linking a conventional C main against these artifacts.
+Build `make native`, then `make qemu64`. The guest libc archive is `build/native/posix/libc.a`, startup object `build/native/posix/crt.o`, and headers `user/posix/include/`. The actual QEMU console tests run `/bin/posixprobe`; the browser smoke test exercises the same boot image.
 
-Supported subset: read-only absolute and relative path open, descriptor read/write/close, bounded lseek, getpid, _exit, errno translation, basic string/memory operations, chdir and getcwd. strcmp reuses the existing FreeBSD libkern import. Other runtime functions and head are original small implementations, not imported upstream utilities.
+## Memory
 
-Limitations: fixed argv[0], whitespace-only argument splitting, no environment, no quoting, no stdin for non-shell tasks, no writable files, no seek beyond EOF, no malloc, stdio, fork, exec, signals, pipes, or threads. Transfers may be short at 4096 bytes. errno is process-local but not thread-local. No claim of full standard semantics.
+Each process has an independently protected 2 MiB user virtual window with a guarded stack. `sbrk` changes a bounded page-backed program break and rolls back failed growth; shrinking unmaps pages. The guest libc includes a 16-byte-aligned, first-fit `malloc`/`calloc`/`realloc`/`free` allocator with block splitting and merging. No virtual memory overcommit, mmap, ASLR, dynamic libraries or copy-on-write fork.
 
-Native regression and WASM smoke test require the POSIX subset probe. The native suite additionally checks head and missing files.
+## Files and metadata
 
-Next: improve startup ABI, add a userspace allocator and stat, then evaluate pinned upstream libc components and portable BSD utilities against explicit dependency and licensing inventories. Do not import a whole libc before its required kernel interfaces are understood.
+The signed kernel archive remains immutable. A volatile shared `/tmp` filesystem holds up to 16 files of 16 KiB each. File operations include open/create, exclusive create, read/write, append, truncate, seek, rename, unlink, and unlink-while-open lifetime semantics. `stat` and `fstat` report size, mode and link count; conventional permissions are descriptive and **not enforced**. Implicit archive directories and `/tmp` have no mkdir/rmdir, mount or persistence. Paths are at most 63 UTF-8 bytes plus NUL; file transfers are limited to 4096 bytes per syscall.
 
-Directories are implicit archive prefixes, not writable directory objects. Each process inherits its parent's cwd and changes it independently. Root clamps parent traversal. Directory opens are rejected; directory enumeration remains the original flat archive listing. Paths are limited to 63 bytes plus NUL. getcwd requires a caller-provided buffer. Shell cd without an argument selects root, not HOME.
+## Processes, pipes, signals
 
-## Kernel foundation increment
+`fork` creates an eagerly copied user address space, with the parent/child return-value convention. `execv` replaces a process with a static ELF64 image from the archive. `waitpid(pid,status,0)` waits for a named child; `spawn` is the older OS/mosis-specific entry point. No dynamic executable loading, executable search, full argv/envp, process groups, sessions, job control or general wait-any-child. Startup argument splitting remains whitespace-only; argv[0] is fixed.
 
-Guest address spaces now grow an independent page-backed program break with bounded `sbrk` and rollback on allocation failure. A basic console-line mode and terminal settings interface is added (ICANON/ECHO, 80×24 default); this is not full POSIX termios or a real terminal emulator. Metadata syscalls provide stat and fstat for the archive, RAM files and terminal. Volatile `/tmp` supports unlink, rename and ftruncate, including unlink-while-open descriptor lifetimes. POSIX conformance is not claimed.
+Kernel pipes have eight possible ring buffers, each holding at most 4096 bytes. `pipe`, `dup`, `dup2`, close and inheritance function. Userspace read/write wrappers yield on transient EAGAIN; there is no O_NONBLOCK, select/poll or atomic PIPE_BUF guarantee. After `fork`, independent regular-file descriptor offsets are copied rather than POSIX-shared open file descriptions.
 
-## Process, signal and pipe stage
+Process-directed `kill`, `raise` and `signal` support default termination, ignore and a user signal handler with restored CPU state. SIGKILL is not catchable. No sigaction, mask manipulation, process groups, synchronous signal queue semantics or complete wait status. `waitpid` reports legacy 8-bit exit status in a simplified encoding; `WIFEXITED` is not a complete implementation for signaled children. `wait()` explicitly returns ENOSYS.
 
-Added copy-on-fork address spaces, process-preserving exec of static guest ELF programs, child waiting, a bounded kernel pipe ring and descriptor duplication. File descriptor inheritance is supported, but regular-file offsets are currently copied rather than shared open-file descriptions. Signals support process-directed delivery, default termination, ignore, one active user handler and explicit return restoration. Signals are not yet POSIX-complete (no signal masks, sigaction, groups or complete wait status). Pipe operations are limited to 4096 bytes in flight, use yielding wrappers for blocking operations and have no nonblocking/poll/select support. The guest runtime's exec arguments remain whitespace-flattened with no environment or quoting; waitpid currently supports only specific child PID with options=0. `wait()` deliberately reports ENOSYS rather than returning false success. This remains a porting foundation, not POSIX conformance.
+## Terminal, libc and time
 
-## libc I/O and utility stage
+The serial terminal provides canonical/raw input selection, optional echo and a configurable row/column size through a small `termios`/`ioctl` interface. It is not a PTY, and the browser's default console is line-submitted rather than a terminal emulator. Terminal process ownership is restricted to the foreground wait chain. No line editing, signal-generating special characters, terminal speed/flow control, complete termios or multi-user tty subsystem.
 
-Added a small unbuffered stdio implementation (FILE, fopen/fclose/fread/fwrite/fgetc/fputc/fgets/fputs, fseek/ftell, printf/fprintf/vfprintf/snprintf/vsnprintf), ASCII ctype helpers, and CLOCK_MONOTONIC based on PIT ticks. Floating-point formatting, locale, setvbuf buffering, thread safety, and realtime clock are absent. errno values and function coverage are incomplete. The vi port will require more than this; this stage is separately testable in the guest.
+Guest libc includes errno translation, descriptor and process functions, `sbrk` and allocation, basic stdio (`fopen`, `fclose`, `fread`, `fwrite`, `fgetc`, `fputc`, `fgets`, `fputs`, `printf`, `fprintf`, `snprintf`), strings/memory, ASCII ctype, and `clock_gettime(CLOCK_MONOTONIC)` from PIT ticks. stdio is unbuffered; floating point formatting, locale, wchar/regex, realtime clock, threads, standard process environment and much of libc remain unsupported. The imported FreeBSD libkern `strcmp` retains its original provenance.
+
+## Status
+
+This is a concrete and tested porting foundation for historical ex/vi, **not** a working port of historical vi. The pinned Heirloom source is fetched and source-audited by CI, but it is not yet linked or executed in OS/mosis. See [historical vi port gates](POSIX_PORT.md).

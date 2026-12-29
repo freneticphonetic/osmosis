@@ -10,40 +10,61 @@ Multiboot 1 starts in protected mode. The GNU assembler trampoline checks long m
 
 Multiboot memory map, usable frames below 1 GiB, reserved/free/allocated physical page state, checked free, zero on allocation and release. The native heap allocates contiguous physical page arenas, aligns payloads to 16 bytes, splits free blocks, coalesces neighboring free blocks, and releases entirely empty arenas. Allocation sizes are bounded to 1 MiB; fragmentation or lack of contiguous physical memory may cause allocation failure. Used for live task records and their descriptor tables. Single-core kernel, normally with interrupts masked; not SMP-safe. Invalid kernel frees fail integrity checks.
 
-Distinct task page tables map a 2 MiB user window (0x40000000–0x40200000); user segments use 4 KiB pages, loadable W^X and NX stack with guard page. The supervisor identity map remains writable/executable in 2 MiB pages; kernel W^X remains open. Native programs are static ELF64 with validated headers, offsets, segment bounds and entry. Failed loads roll back page allocation, including failures after mapping a first segment. No ASLR, dynamic linking or relocations.
+Distinct task page tables map a 2 MiB user window (0x40000000–0x40200000); user segments use 4 KiB pages, loadable W^X and NX stack with guard page. The supervisor identity map remains writable/executable in 2 MiB pages; kernel W^X remains open. Native programs are static ELF64 with validated headers, offsets, segment bounds and entry. Failed loads roll back page allocation, including failures after mapping a first segment. Each static image receives a page-backed program break used by guest sbrk and libc allocation; fork makes eager copies of mapped pages, not copy-on-write mappings. No ASLR, dynamic linking or relocations.
 
 ## Lifecycle
 
 The loader runs `/bin/shell` as PID 1. Spawn loads a separate static ELF64 executable from the archive with an optional NUL-terminated argument string (127 bytes maximum). Each process has its own virtual address space and register context; the shared supervisor interrupt stack is safe for the current uniprocessor interrupt design. A 16-slot task table includes runnable, waiting and zombie records. PIDs increase monotonically. Timer round-robin and yield switch CR3 and CPU context. A parent may wait for one of its own children by PID; wait returns the child's exit status, either immediately for a zombie or after blocking. Exit releases the address space; the task record survives only until wait/reaping. Orphans are detached and auto-reaped; zombie orphans are immediately reaped.
 
-Ordinary ring-3 CPU faults terminate only the offending process with status 128 + exception vector. NMI, double fault, machine check, and kernel exceptions are fatal, not normal child exits. Root shell exit drains surviving orphans and requires full frame reclamation before debug-exit success. This is not a general POSIX fork/exec/signals/job-control API; there is no persistent init supervisor or background shell syntax.
+Ordinary ring-3 CPU faults terminate only the offending process with status 128 + exception vector. NMI, double fault, machine check, and kernel exceptions are fatal, not normal child exits. Root shell exit drains surviving orphans and requires full frame reclamation before debug-exit success. In addition to spawn/wait, a bounded POSIX-style subset now supports eager-memory fork, static ELF exec, direct process signals and pipes. This is not a general POSIX process groups, sessions, signal-mask or job-control implementation; there is no persistent init supervisor or background shell syntax.
 
-## Archive and console
+## Archive, volatile filesystem and console
 
-The embedded archive contains 15 separately linked programs, original text fixture and an intentionally malformed ELF used for loader rollback testing. The flat read-only archive provides exact absolute path lookup and indexed name enumeration (not hierarchical directories or a mountable VFS). FDs 3–7 provide five independent readable file descriptors per task, with independent offsets. FDs 1 and 2 write to serial with newline translation. Only PID 1 can read the serial console via fd 0; empty input returns -11. No general stdin inheritance, pipes, writable filesystem, terminal driver or environment variables.
+The embedded immutable archive contains the native ELF64 binaries, manual pages, a text fixture, and an intentionally malformed ELF for loader rollback tests. The read-only base is supplemented by a bounded shared volatile `/tmp` RAM store (16 regular files, 16 KiB each). The guest supports file creation, write/append, seek, truncate, rename and unlink as well as a small stat/fstat subset. No disk persistence, mountable VFS, directory creation or permission enforcement exists.
 
-The shell implements command parsing, help, pwd (fixed root), status and exit; external commands are loaded from `/bin/` or an explicit absolute path. Commands use a single raw trailing argument string, without quoting, globbing, expansion, redirection or pipes. The `ls`, `cat`, `echo`, and self-test utilities run as distinct ELF64 processes.
+There are eight file descriptor slots per process. Serial descriptors 0–2 are default standard I/O; a duplicated pipe may replace one of these slots. Pipes use 4096-byte ring buffers and explicit read/write reference counts, with bounded atomicity and yielding libc wrappers. Fork and spawn inherit descriptors; ordinary file offsets are currently copied, not POSIX-shared. Serial input is owned by the foreground wait chain rooted at PID 1; terminal modes cover canonical/raw input and echo control, with a default 80×24 size. There is no PTY or fully interactive browser terminal emulator.
+
+The shell implements command parsing, help, pwd, status and exit; external commands load from `/bin/` or explicit paths. Arguments are still whitespace-split, without shell quoting, globbing, expansion, redirection or pipeline syntax. The guest libc supports additional POSIX-style APIs; this does not yet make the command interpreter a POSIX shell.
 
 ## ABI
 
 `int 0x80` in long mode: RAX syscall number and signed result; RDI, RSI, RDX arguments. Program entry is a C-style function with the raw argument-string pointer in RDI and an ABI-aligned 4-page guarded stack. No Linux or FreeBSD binary compatibility.
 
-| Number | Call | Arguments | Result |
-| --- | --- | --- | --- |
-| 0 | write | fd, pointer, count | bytes or negative errno |
-| 1 | exit | status | does not return |
-| 2 | getpid | — | PID |
-| 3 | yield | — | 0 |
-| 4 | open | absolute path pointer | read-only fd or negative errno |
-| 5 | read | fd, pointer, count | bytes, EOF 0 or negative errno |
-| 6 | close | fd | 0 or negative errno |
-| 7 | spawn | absolute executable path pointer, optional argument pointer | child PID or negative errno |
-| 8 | wait | child PID | status 0–255 or negative errno |
-| 9 | readdir | archive index, destination, capacity | name length, end 0 or negative errno |
-| 10 | seek | fd, signed offset, origin (0 start, 1 current, 2 end) | new offset or negative errno |
-| 11 | ticks | — | PIT interrupt count since initialization |
+| Number | Call | Arguments |
+| --- | --- | --- |
+| 0 | write | fd, pointer, count |
+| 1 | exit | status |
+| 2 | getpid | none |
+| 3 | yield | none |
+| 4 | open | path, flags |
+| 5 | read | fd, pointer, count |
+| 6 | close | fd |
+| 7 | spawn | path, arguments |
+| 8 | wait | child PID |
+| 9 | readdir | index, destination, length |
+| 10 | seek | fd, offset, origin |
+| 11 | ticks | none |
+| 12 | chdir | path |
+| 13 | getcwd | buffer, capacity |
+| 14 | sbrk | signed increment |
+| 15 | stat | path, output |
+| 16 | fstat | fd, output |
+| 17 | unlink | path |
+| 18 | rename | old path, new path |
+| 19 | ftruncate | fd, new length |
+| 20 | tty_get | fd, output |
+| 21 | tty_set | fd, input |
+| 22 | fork | none |
+| 23 | getppid | none |
+| 24 | exec | path, arguments |
+| 25 | pipe | int[2] output |
+| 26 | dup | fd |
+| 27 | dup2 | fd, target |
+| 28 | kill | PID, signal |
+| 29 | signal | signal, handler, return trampoline |
+| 30 | sigreturn | none |
 
-Seek is bounded to the existing read-only file, including EOF. Invalid seeks leave the offset unchanged. Ticks are guest timer interrupts, not wall-clock time. New independent utilities: uname, pid, wc and uptime.
+Seek on archive files is bounded to EOF; writable RAM files permit sparse offsets within file capacity. Invalid seeks leave the offset unchanged. Ticks are guest timer interrupts, not wall-clock time. New independent utilities: uname, pid, wc and uptime.
 
 User pointers and page permissions are checked before access. Read/write size is capped at 4096 bytes. Paths are at most 63 bytes. Error numbers follow conventional errno values but this is an independent ABI.
 
@@ -57,7 +78,7 @@ User pointers and page permissions are checked before access. Read/write size is
 
 ## Manual pages and pagers
 
-Native `man`, `more`, and `less` read archive files. Manuals are plain text in `/usr/share/man/man1`; `man -c NAME` bypasses paging. Pagers use 20 rows and nominal 80 columns, Enter for one row, space for a page, q to quit, and less supports b for back. Browser input submits a line, so enter the key then Send. Serial input is restricted to PID 1 and its foreground wait chain. No pipes, terminal sizing, roff formatting or search yet. Guest tests cover manual lookup and interactive quit.
+Native `man`, `more`, and `less` read archive files. Manuals are plain text in `/usr/share/man/man1`; `man -c NAME` bypasses paging. Pagers use 20 rows and nominal 80 columns, Enter for one row, space for a page, q to quit, and less supports b for back. Browser input submits a line, so enter the key then Send. Serial input is restricted to PID 1 and its foreground wait chain. Pager and manual commands do not yet implement pipes, dynamic terminal layout, roff formatting or search. Guest tests cover manual lookup and interactive quit.
 
 Pager control keys q, b and space are line-submitted (follow with Enter), matching the browser serial form and preventing a trailing newline from reaching the shell.
 
