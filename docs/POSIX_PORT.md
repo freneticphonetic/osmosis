@@ -14,3 +14,7 @@ Acceptance gates:
 Status: pinned source dependency only; upstream vi is not yet executable in the guest. Existing ABI is not POSIX conformant.
 
 First writable filesystem increment: `/tmp` supports volatile regular files, 16 slots of 16 KiB each, shared across guest processes, create/exclusive/truncate/append, independent offsets and sparse zero fill. Archive remains immutable. No unlink, rename, mkdir, stat, permission enforcement or persistence yet. CI fetches only the pinned vi submodule and verifies its commit. Upstream vi is still not linked.
+
+## Historical implementation audit
+
+CI now validates the pinned Heirloom ex/vi sources and audits required terminal, process and heap interfaces with `scripts/audit_historical_vi.py`. **This is a source audit, not a working native vi port.** Original Heirloom needs a substantive POSIX runtime (stdio, allocation, terminal modes, signals, fork/pipe/dup/exec, and filesystem metadata). Its native binary is not produced or packaged by this audit. Do not label the synthetic `/bin/vi` as historical vi or claim POSIX conformance.
