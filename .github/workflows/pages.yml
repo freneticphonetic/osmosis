@@ -1,14 +1,14 @@
 name: OS/mosis browser build
 on:
   push:
-    branches: [main]
+    branches: [main, feature/posix-runtime-foundations]
   workflow_dispatch:
 permissions:
   contents: read
   pages: write
   id-token: write
 concurrency:
-  group: osmosis-pages
+  group: osmosis-pages-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   build:
@@ -26,15 +26,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Install native and emulator toolchains
+      - name: Install native guest test toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc binutils make nasm python3 qemu-system-x86 clang lld default-jre wget
+          sudo apt-get install -y gcc binutils make python3 qemu-system-x86
+      - name: Verify native guest
+        run: make qemu64
+      - name: Install browser emulator toolchain
+        run: |
+          sudo apt-get install -y nasm clang lld default-jre wget
           rustup toolchain install stable --profile minimal
           rustup default stable
           rustup target add wasm32-unknown-unknown
-      - name: Verify native guest
-        run: make qemu64
       - name: Build pinned x86-64 emulator
         run: |
           git clone https://github.com/portlandhodl/v86_64.git /tmp/v86
@@ -63,6 +66,7 @@ jobs:
         with:
           path: _site
   deploy:
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     environment:

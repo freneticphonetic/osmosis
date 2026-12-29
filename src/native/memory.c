@@ -98,3 +98,51 @@ int user_range(struct space *s,uintptr_t p,size_t n,int write){
         if((e&5)!=5||(write&&!(e&2)))return 0;
     }return 1;
 }
+
+/* Clone only present user pages. Source and destination frames are accessible
+ * through the supervisor's physical identity map. The child never aliases a
+ * writable parent frame. */
+int space_clone(struct space *dst,const struct space *src){
+    if(!space_init(dst))return 0;
+    uint64_t *pt=(uint64_t *)src->pt;
+    for(unsigned i=0;i<512;i++){
+        uint64_t e=pt[i];
+        if(!(e&P_PRESENT))continue;
+        uintptr_t va=USER_BASE+(uintptr_t)i*PAGE;
+        if(!space_map(dst,va,e&(P_WRITE|P_NX))){space_destroy(dst);return 0;}
+        copy((void *)space_address(dst,va),(const void *)(e&P_ADDR),PAGE);
+    }
+    dst->heap_base=src->heap_base;dst->heap_break=src->heap_break;
+    return 1;
+}
+long space_sbrk(struct space *s,long increment){
+    uintptr_t old=s->heap_break,base=s->heap_base;
+    if(old<base||old>STACK_GUARD)return -22;
+    if(increment<0){uint64_t v=0-(uint64_t)increment;if(v>old-base)return -22;}
+    else if((uint64_t)increment>STACK_GUARD-old)return -12;
+    uintptr_t next=old+(uintptr_t)increment;
+    uintptr_t first=(old+PAGE-1)&~(PAGE-1);
+    uintptr_t last=(next+PAGE-1)&~(PAGE-1);
+    if(last>first){
+        uintptr_t v=first;
+        for(;v<last;v+=PAGE){
+            if(!space_map(s,v,P_WRITE|P_NX)){
+                uint64_t *pt=(uint64_t *)s->pt;
+                for(uintptr_t undo=first;undo<v;undo+=PAGE){
+                    uint64_t *e=&pt[(undo-USER_BASE)/PAGE];
+                    free_page(*e&P_ADDR);*e=0;
+                }
+                return -12;
+            }
+        }
+    }else if(last<first){
+        uint64_t *pt=(uint64_t *)s->pt;
+        for(uintptr_t v=last;v<first;v+=PAGE){
+            uint64_t *e=&pt[(v-USER_BASE)/PAGE];
+            if(*e&P_PRESENT){free_page(*e&P_ADDR);*e=0;}
+        }
+        /* Invalidate stale TLB entries in the address space currently running. */
+        for(uintptr_t v=last;v<first;v+=PAGE)__asm__ volatile("invlpg (%0)"::"r"(v):"memory");
+    }
+    s->heap_break=next;return (long)old;
+}

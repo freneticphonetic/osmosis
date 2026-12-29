@@ -60,15 +60,17 @@ $(NATIVE_DIR)/uptime.elf: UTIL := 10
 $(addprefix $(NATIVE_DIR)/,ls.elf cat.elf echo.elf trap.elf orphan.elf quiet.elf uname.elf pid.elf wc.elf uptime.elf): user/native/utility.c $(USER_DEPS)
 	@mkdir -p $(@D)
 	$(CC64) $(NATIVE_FLAGS) -DUTIL=$(UTIL) $(USER_LINK) $< $(USER_LIBS) -o $@
+POSIX_SOURCES := user/posix/runtime.c user/posix/allocator.c user/posix/strings.c user/posix/stdio.c user/posix/ctype.c user/posix/time.c
+POSIX_OBJECTS := $(patsubst user/posix/%.c,$(NATIVE_DIR)/posix/%.o,$(POSIX_SOURCES))
 POSIX_HEADERS := $(wildcard user/posix/include/*.h user/posix/include/sys/*.h)
 AR64 ?= ar
-$(NATIVE_DIR)/posix/runtime.o: user/posix/runtime.c $(POSIX_HEADERS) include/osmosis/native/abi.h
+$(POSIX_OBJECTS): $(NATIVE_DIR)/posix/%.o: user/posix/%.c $(POSIX_HEADERS) include/osmosis/native/abi.h
 	@mkdir -p $(@D)
 	$(CC64) -Iuser/posix/include $(NATIVE_FLAGS) -c $< -o $@
 $(NATIVE_DIR)/posix/crt.o: user/posix/crt.c $(POSIX_HEADERS) include/osmosis/native/abi.h
 	@mkdir -p $(@D)
 	$(CC64) -Iuser/posix/include $(NATIVE_FLAGS) -c $< -o $@
-$(NATIVE_DIR)/posix/libc.a: $(NATIVE_DIR)/posix/runtime.o $(USER_LIBS)
+$(NATIVE_DIR)/posix/libc.a: $(POSIX_OBJECTS) $(USER_LIBS)
 	$(AR64) rcs $@ $^
 $(NATIVE_DIR)/posixprobe.elf: user/posix/probe.c
 $(NATIVE_DIR)/head.elf: user/posix/head.c

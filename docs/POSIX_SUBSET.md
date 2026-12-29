@@ -1,15 +1,31 @@
-# POSIX-oriented userspace runtime
+# POSIX-oriented guest runtime
 
-This is a deliberately limited source compatibility layer, not POSIX conformance or Linux/BSD binary compatibility.
+OS/mosis offers an experimentally tested **subset** of POSIX-style source interfaces, not POSIX conformance and not Linux/FreeBSD binary compatibility. Programs use a native `int 0x80` ABI with separately linked static ELF64 images.
 
-Build with `make native`. The runtime archive is `build/native/posix/libc.a`, startup object is `build/native/posix/crt.o`, and public headers are under `user/posix/include`. The native.mk rules for head and posixprobe are examples of linking a conventional C main against these artifacts.
+Build `make native`, then `make qemu64`. The guest libc archive is `build/native/posix/libc.a`, startup object `build/native/posix/crt.o`, and headers `user/posix/include/`. The actual QEMU console tests run `/bin/posixprobe`; the browser smoke test exercises the same boot image.
 
-Supported subset: read-only absolute and relative path open, descriptor read/write/close, bounded lseek, getpid, _exit, errno translation, basic string/memory operations, chdir and getcwd. strcmp reuses the existing FreeBSD libkern import. Other runtime functions and head are original small implementations, not imported upstream utilities.
+## Memory
 
-Limitations: fixed argv[0], whitespace-only argument splitting, no environment, no quoting, no stdin for non-shell tasks, no writable files, no seek beyond EOF, no malloc, stdio, fork, exec, signals, pipes, or threads. Transfers may be short at 4096 bytes. errno is process-local but not thread-local. No claim of full standard semantics.
+Each process has an independently protected 2 MiB user virtual window with a guarded stack. `sbrk` changes a bounded page-backed program break and rolls back failed growth; shrinking unmaps pages. The guest libc includes a 16-byte-aligned, first-fit `malloc`/`calloc`/`realloc`/`free` allocator with block splitting and merging. No virtual memory overcommit, mmap, ASLR, dynamic libraries or copy-on-write fork.
 
-Native regression and WASM smoke test require the POSIX subset probe. The native suite additionally checks head and missing files.
+## Files and metadata
 
-Next: improve startup ABI, add a userspace allocator and stat, then evaluate pinned upstream libc components and portable BSD utilities against explicit dependency and licensing inventories. Do not import a whole libc before its required kernel interfaces are understood.
+The signed kernel archive remains immutable. A volatile shared `/tmp` filesystem holds up to 16 files of 16 KiB each. File operations include open/create, exclusive create, read/write, append, truncate, seek, rename, unlink, and unlink-while-open lifetime semantics. `stat` and `fstat` report size, mode and link count; conventional permissions are descriptive and **not enforced**. Implicit archive directories and `/tmp` have no mkdir/rmdir, mount or persistence. Paths are at most 63 UTF-8 bytes plus NUL; file transfers are limited to 4096 bytes per syscall.
 
-Directories are implicit archive prefixes, not writable directory objects. Each process inherits its parent's cwd and changes it independently. Root clamps parent traversal. Directory opens are rejected; directory enumeration remains the original flat archive listing. Paths are limited to 63 bytes plus NUL. getcwd requires a caller-provided buffer. Shell cd without an argument selects root, not HOME.
+## Processes, pipes, signals
+
+`fork` creates an eagerly copied user address space, with the parent/child return-value convention. `execv` replaces a process with a static ELF64 image from the archive. `waitpid(pid,status,0)` waits for a named child; `spawn` is the older OS/mosis-specific entry point. No dynamic executable loading, executable search, full argv/envp, process groups, sessions, job control or general wait-any-child. Startup argument splitting remains whitespace-only; argv[0] is fixed.
+
+Kernel pipes have eight possible ring buffers, each holding at most 4096 bytes. `pipe`, `dup`, `dup2`, close and inheritance function. Userspace read/write wrappers yield on transient EAGAIN; there is no O_NONBLOCK, select/poll or atomic PIPE_BUF guarantee. After `fork`, independent regular-file descriptor offsets are copied rather than POSIX-shared open file descriptions.
+
+Process-directed `kill`, `raise` and `signal` support default termination, ignore and a user signal handler with restored CPU state. SIGKILL is not catchable. No sigaction, mask manipulation, process groups, synchronous signal queue semantics or complete wait status. `waitpid` reports legacy 8-bit exit status in a simplified encoding; `WIFEXITED` is not a complete implementation for signaled children. `wait()` explicitly returns ENOSYS.
+
+## Terminal, libc and time
+
+The serial terminal provides canonical/raw input selection, optional echo and a configurable row/column size through a small `termios`/`ioctl` interface. It is not a PTY, and the browser's default console is line-submitted rather than a terminal emulator. Terminal process ownership is restricted to the foreground wait chain. No line editing, signal-generating special characters, terminal speed/flow control, complete termios or multi-user tty subsystem.
+
+Guest libc includes errno translation, descriptor and process functions, `sbrk` and allocation, basic stdio (`fopen`, `fclose`, `fread`, `fwrite`, `fgetc`, `fputc`, `fgets`, `fputs`, `printf`, `fprintf`, `snprintf`), strings/memory, ASCII ctype, and `clock_gettime(CLOCK_MONOTONIC)` from PIT ticks. stdio is unbuffered; floating point formatting, locale, wchar/regex, realtime clock, threads, standard process environment and much of libc remain unsupported. The imported FreeBSD libkern `strcmp` retains its original provenance.
+
+## Status
+
+This is a concrete and tested porting foundation for historical ex/vi, **not** a working port of historical vi. The pinned Heirloom source is fetched and source-audited by CI, but it is not yet linked or executed in OS/mosis. See [historical vi port gates](POSIX_PORT.md).

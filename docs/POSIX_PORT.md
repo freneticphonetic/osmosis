@@ -1,20 +1,24 @@
-# POSIX and historical vi port
+# Historical Heirloom ex/vi port to OS/mosis
 
-Target POSIX.1-2024 source compatibility; no conformance claim. Historical Heirloom ex/vi is pinned as a submodule at 3f1e9786d249d18012600ae21175eb3521579402. Initialize with `git submodule update --init vendor/heirloom-ex-vi`. Preserve upstream licenses. Existing experimental vi remains until the upstream editor passes guest tests.
+Upstream source: https://github.com/n-t-roff/heirloom-ex-vi pinned at `3f1e9786d249d18012600ae21175eb3521579402` in `vendor/heirloom-ex-vi`. CI selectively initializes that submodule, verifies its commit and license, and runs `scripts/audit_historical_vi.py`.
 
-Acceptance gates:
+**Historical vi is not yet a runnable OS/mosis guest ELF.** The existing `/bin/vi` remains an independent, experimental line-submitted editor; do not label it Berkeley vi.
 
-- Writable filesystem: create, truncate, rename, unlink, stat, directories and file round trips.
-- Guest libc: argv/envp, allocation, stdio, errno, strings, locale, regex, time and descriptor operations. Audit upstream undefined symbols.
-- Terminal: termios raw/canonical modes, echo, window sizing, Escape and browser key transport.
-- Processes: fork/exec, wait status, signals, pipes, dup, process groups and shell redirection. No fake success stubs.
-- Cross-link upstream ex/vi as guest ELF64; test insert, Escape, navigation, save, reopen and quit in QEMU and browser.
-- Expand shell and utilities and run standards-based conformance tests.
+## Implemented runtime foundations
 
-Status: pinned source dependency only; upstream vi is not yet executable in the guest. Existing ABI is not POSIX conformant.
+- Page-backed user `sbrk`, a basic malloc family and independent forked address spaces.
+- A bounded writable `/tmp` RAM store: create, read/write, truncate, rename, unlink, stat/fstat and file descriptor lifetimes.
+- Selected terminal modes and dimensions via `tcgetattr`, `tcsetattr`, `ioctl`.
+- Process fork, static exec, waitpid-by-ID, pipes, descriptor duplication and rudimentary process-directed signals.
+- Small static guest libc with errno, strings, stdio, formatting, ctype and monotonic time, exercised in QEMU.
 
-First writable filesystem increment: `/tmp` supports volatile regular files, 16 slots of 16 KiB each, shared across guest processes, create/exclusive/truncate/append, independent offsets and sparse zero fill. Archive remains immutable. No unlink, rename, mkdir, stat, permission enforcement or persistence yet. CI fetches only the pinned vi submodule and verifies its commit. Upstream vi is still not linked.
+## Remaining compatibility gates
 
-## Historical implementation audit
+- Proper process arguments and environment, terminal state/restoration, escape-key handling and a VT-compatible browser terminal.
+- Complete POSIX terminal and signal semantics, stable process group behavior and complete wait-status encoding.
+- More libc coverage, including file metadata fields, robust tempfile operations, locale, wchar, regex, stdio semantics, setjmp/longjmp and a configuration satisfying actual Heirloom source dependencies.
+- Executable ELF size and guest memory constraints, more complete filesystem semantics (directories, permissions, larger temporary files).
+- An actual cross-build of *the upstream Heirloom source*, link against guest libc, boot tests of visual-mode editing, save, reopen and quit; verified behavior in browser and QEMU.
+- Broader standards-oriented regression and differential tests.
 
-CI now validates the pinned Heirloom ex/vi sources and audits required terminal, process and heap interfaces with `scripts/audit_historical_vi.py`. **This is a source audit, not a working native vi port.** Original Heirloom needs a substantive POSIX runtime (stdio, allocation, terminal modes, signals, fork/pipe/dup/exec, and filesystem metadata). Its native binary is not produced or packaged by this audit. Do not label the synthetic `/bin/vi` as historical vi or claim POSIX conformance.
+Do not replace upstream code with a similarly named imitation or declare POSIX conformance. The development approach is to implement and test kernel/runtime dependencies without weakening existing boot/fault/memory regression coverage. See [guest runtime interface inventory](POSIX_SUBSET.md).
