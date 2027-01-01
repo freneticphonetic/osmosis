@@ -24,7 +24,7 @@ The embedded immutable archive contains the native ELF64 binaries, manual pages,
 
 There are eight file descriptor slots per process. Serial descriptors 0–2 are default standard I/O; a duplicated pipe may replace one of these slots. Pipes use 4096-byte ring buffers and explicit read/write reference counts, with bounded atomicity and yielding libc wrappers. Fork and spawn inherit descriptors; ordinary file offsets are currently copied, not POSIX-shared. Serial input is owned by the foreground wait chain rooted at PID 1; terminal modes cover canonical/raw input and echo control, with a default 80×24 size. There is no PTY or fully interactive browser terminal emulator.
 
-The shell implements command parsing, help, pwd, status and exit; external commands load from `/bin/` or explicit paths. Arguments are still whitespace-split, without shell quoting, globbing, expansion, redirection or pipeline syntax. The guest libc supports additional POSIX-style APIs; this does not yet make the command interpreter a POSIX shell.
+The shell implements command parsing, help, pwd, status and exit; external commands load from `/bin/` or explicit paths. Shell-spawned arguments are still whitespace-split, without quoting, globbing, expansion, redirection or pipeline syntax. Guest libc execve uses its separate bounded argv/environment packet. The guest libc supports additional POSIX-style APIs; this does not yet make the command interpreter a POSIX shell.
 
 ## ABI
 
