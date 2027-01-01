@@ -187,18 +187,41 @@ static int resolve_mode(struct task *t,const char *input,char *out,int create){
     return 0;
 }
 static int resolve(struct task *t,const char *input,char *out){return resolve_mode(t,input,out,0);}
+static int valid_exec_packet(const struct os_exec_packet *packet){
+    if(packet->magic!=OS_EXEC_MAGIC||!packet->argc||packet->argc>OS_EXEC_ITEMS||
+       packet->envc>OS_EXEC_ITEMS||!packet->used||packet->used>OS_EXEC_BYTES)return 0;
+    for(unsigned kind=0;kind<2;kind++){
+        unsigned count=kind?packet->envc:packet->argc;
+        const unsigned *offsets=kind?packet->env_offsets:packet->argv_offsets;
+        for(unsigned i=0;i<count;i++){
+            unsigned at=offsets[i];
+            if(at>=packet->used)return 0;
+            while(at<packet->used&&packet->bytes[at])at++;
+            if(at==packet->used)return 0;
+        }
+    }
+    return 1;
+}
 static long replace_image(struct task *t,struct frame *f){
     char name[OS_PATH_MAX],argument[OS_ARG_MAX],path[OS_PATH_MAX];
+    struct os_exec_packet packet;
+    int structured=f->rax==OS_EXECV;
     int rc=user_string(t,f->rdi,name,sizeof name);if(rc)return rc;
-    if(f->rsi){rc=user_string(t,f->rsi,argument,sizeof argument);if(rc)return rc;}else argument[0]=0;
+    if(structured){
+        if(!user_range(&t->vm,f->rsi,sizeof packet,0))return -14;
+        copy(&packet,(const void *)f->rsi,sizeof packet);
+        if(!valid_exec_packet(&packet))return -22;
+    }else if(f->rsi){rc=user_string(t,f->rsi,argument,sizeof argument);if(rc)return rc;}
+    else argument[0]=0;
     rc=resolve(t,name,path);if(rc)return rc;
     const unsigned char *bytes;size_t size;uintptr_t entry;
     if(!archive_find(path+1,&bytes,&size))return -2;
     struct space next;
     if(!space_init(&next))return -12;
     if(!elf_load(&next,bytes,size,&entry)){space_destroy(&next);return -8;}
-    uintptr_t argaddr=USER_END-OS_ARG_MAX;
-    if(strlcpy((char *)space_address(&next,argaddr),argument,OS_ARG_MAX)>=OS_ARG_MAX){space_destroy(&next);return -22;}
+    uintptr_t argaddr=USER_END-(structured?sizeof packet:OS_ARG_MAX);
+    if(structured)copy((char *)space_address(&next,argaddr),&packet,sizeof packet);
+    else if(strlcpy((char *)space_address(&next,argaddr),argument,OS_ARG_MAX)>=OS_ARG_MAX){space_destroy(&next);return -22;}
     switch_root((uintptr_t)boot_pml4);
     space_destroy(&t->vm);t->vm=next;
     t->in_signal=0;t->pending_signals=0;
@@ -524,7 +547,7 @@ void dispatch(struct frame *f){
         }
         if(f->rax==OS_EXIT){finish(f,(int)(f->rdi&255),0,0);return;}
         if(f->rax==OS_FORK){f->rax=(uint64_t)fork_task(t,f);deliver_signal(f);return;}
-        if(f->rax==OS_EXEC){long result=replace_image(t,f);if(result<0)f->rax=(uint64_t)result;deliver_signal(f);return;}
+        if(f->rax==OS_EXEC||f->rax==OS_EXECV){long result=replace_image(t,f);if(result<0)f->rax=(uint64_t)result;deliver_signal(f);return;}
         if(f->rax==OS_SIGRETURN){
             if(!t->in_signal){f->rax=(uint64_t)-22;return;}
             *f=t->signal_resume;t->in_signal=0;deliver_signal(f);return;

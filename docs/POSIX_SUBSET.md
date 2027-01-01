@@ -14,7 +14,7 @@ The embedded kernel archive remains immutable. A volatile shared `/tmp` filesyst
 
 ## Processes, pipes, signals
 
-`fork` creates an eagerly copied user address space, with the parent/child return-value convention. `execv` replaces a process with a static ELF64 image from the archive. `waitpid(pid,status,0)` waits for a named child; `spawn` is the older OS/mosis-specific entry point. No dynamic executable loading, executable search, full argv/envp, process groups, sessions, job control or general wait-any-child. Startup argument splitting remains whitespace-only; argv[0] is fixed.
+`fork` creates an eagerly copied user address space, with the parent/child return-value convention. `execv`/`execve` replace a process with a static ELF64 image from the archive using a bounded argv/envp packet that preserves argv[0], whitespace in arguments, and up to 16 arguments and 16 environment entries (512 combined string bytes). `waitpid(pid,status,0)` waits for a named child; `spawn` is the older OS/mosis-specific entry point. No dynamic executable loading, executable search, unbounded argv/envp, process groups, sessions, job control or general wait-any-child. Startup argument splitting remains whitespace-only; argv[0] is fixed.
 
 Kernel pipes have eight possible ring buffers, each holding at most 4096 bytes. `pipe`, `dup`, `dup2`, close and inheritance function. Userspace read/write wrappers yield on transient EAGAIN; there is no O_NONBLOCK, select/poll or atomic PIPE_BUF guarantee. Forked and duplicated regular-file descriptors now share seek offsets through reference-counted open-file descriptions.
 

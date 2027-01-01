@@ -63,6 +63,8 @@ The shell implements command parsing, help, pwd, status and exit; external comma
 | 28 | kill | PID, signal |
 | 29 | signal | signal, handler, return trampoline |
 | 30 | sigreturn | none |
+| 31 | wait_status | child PID; POSIX-style encoded status |
+| 32 | execv | path and bounded argv/envp packet |
 
 Seek on archive files is bounded to EOF; writable RAM files permit sparse offsets within file capacity. Invalid seeks leave the offset unchanged. Ticks are guest timer interrupts, not wall-clock time. New independent utilities: uname, pid, wc and uptime.
 

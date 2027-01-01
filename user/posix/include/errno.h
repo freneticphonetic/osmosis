@@ -5,6 +5,8 @@ extern int errno;
 #define ENOENT 2
 #define EINTR 4
 #define EIO 5
+#define E2BIG 7
+#define ENFILE 23
 #define ECHILD 10
 #define ESRCH 3
 #define EPIPE 32

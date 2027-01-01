@@ -89,18 +89,30 @@ sighandler_t signal(int sig,sighandler_t fn){
     if(r<0){errno=(int)-r;return (sighandler_t)-1;}
     return (sighandler_t)r;
 }
-int execv(const char *path,char *const argv[]){
-    char arguments[128];size_t cursor=0;
-    if(argv)for(unsigned i=1;argv[i];i++){
-        size_t n=strlen(argv[i]);if(cursor+n+2>sizeof arguments){errno=EINVAL;return -1;}
-        if(cursor){arguments[cursor++]=' ';}
-        memcpy(arguments+cursor,argv[i],n);cursor+=n;
+extern char **environ;
+static int pack_exec_strings(struct os_exec_packet *packet,char *const strings[],
+                             unsigned *count,unsigned offsets[OS_EXEC_ITEMS]){
+    if(!strings)return 0;
+    for(unsigned i=0;strings[i];i++){
+        if(i>=OS_EXEC_ITEMS){errno=E2BIG;return -1;}
+        size_t n=strlen(strings[i])+1;
+        if(n>OS_EXEC_BYTES-packet->used){errno=E2BIG;return -1;}
+        offsets[i]=packet->used;
+        memcpy(packet->bytes+packet->used,strings[i],n);
+        packet->used+=(unsigned)n;(*count)++;
     }
-    arguments[cursor]=0;
-    return (int)result(raw(OS_EXEC,(long)path,(long)arguments,0));
+    return 0;
 }
 int execve(const char *path,char *const argv[],char *const envp[]){
-    if(envp&&envp[0]){errno=ENOSYS;return -1;}return execv(path,argv);
+    if(!path||!argv||!argv[0]){errno=EINVAL;return -1;}
+    struct os_exec_packet packet={0};
+    packet.magic=OS_EXEC_MAGIC;
+    if(pack_exec_strings(&packet,argv,&packet.argc,packet.argv_offsets)<0)return -1;
+    if(pack_exec_strings(&packet,envp,&packet.envc,packet.env_offsets)<0)return -1;
+    return (int)result(raw(OS_EXECV,(long)path,(long)&packet,0));
+}
+int execv(const char *path,char *const argv[]){
+    return execve(path,argv,environ);
 }
 int execl(const char *path,const char *first,...){
     char *argv[32];unsigned i=0;va_list ap;va_start(ap,first);

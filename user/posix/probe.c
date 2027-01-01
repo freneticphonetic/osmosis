@@ -106,6 +106,13 @@ int main(int argc,char **argv){
     if(!kid){char *args[]={"echo","fork-exec",NULL};execv("/bin/echo",args);_exit(127);}
     if(waitpid(kid,&status,0)!=kid||WEXITSTATUS(status)!=0)return fail();
     kid=fork();if(kid<0)return fail();
+    if(!kid){
+        char *args[]={"custom-name","a b","two",NULL};
+        char *env[]={"OSMOSIS_TEST=ok",NULL};
+        execve("/bin/execprobe",args,env);_exit(127);
+    }
+    if(waitpid(kid,&status,0)!=kid||!WIFEXITED(status)||WEXITSTATUS(status))return fail();
+    kid=fork();if(kid<0)return fail();
     if(!kid){for(;;)getpid();}
     if(kill(kid,SIGTERM)||waitpid(kid,&status,0)!=kid||!WIFSIGNALED(status)||WTERMSIG(status)!=SIGTERM)return fail();
     FILE *stream=fopen("/tmp/stdio","w+");if(!stream)return fail();
