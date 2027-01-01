@@ -61,6 +61,11 @@ int main(int argc,char **argv){
     cfmakeraw(&settings);
     if(tcsetattr(0,TCSANOW,&settings)||tcgetattr(0,&settings)||(settings.c_lflag&ICANON))return fail();
     if(tcsetattr(0,TCSANOW,&saved))return fail();
+    pid_t ttykid=fork();if(ttykid<0)return fail();
+    if(!ttykid){struct termios child_tty=saved;cfmakeraw(&child_tty);if(tcsetattr(0,TCSANOW,&child_tty))_exit(41);_exit(0);}
+    int tty_status;
+    if(waitpid(ttykid,&tty_status,0)!=ttykid||!WIFEXITED(tty_status)||WEXITSTATUS(tty_status))return fail();
+    if(tcgetattr(0,&settings)||!(settings.c_lflag&ICANON))return fail();
     struct winsize original_window=window;
     window.ws_col=100;
     if(ioctl(0,TIOCSWINSZ,&window)||ioctl(0,TIOCGWINSZ,&window)||window.ws_col!=100)return fail();
@@ -81,6 +86,13 @@ int main(int argc,char **argv){
     int copied=dup(dup_ends[1]);
     if(copied<0||dup2(dup_ends[1],7)!=7||write(7,"D",1)!=1||close(7)||close(copied)||close(dup_ends[1]))return fail();
     if(read(dup_ends[0],b,1)!=1||b[0]!='D'||close(dup_ends[0]))return fail();
+    int shared=open("/tmp/shared",O_CREAT|O_RDWR|O_TRUNC,0600);
+    if(shared<0||write(shared,"abcd",4)!=4||lseek(shared,0,SEEK_SET)!=0)return fail();
+    pid_t sharekid=fork();if(sharekid<0)return fail();
+    if(!sharekid){char two[2];if(read(shared,two,2)!=2||memcmp(two,"ab",2))_exit(44);_exit(0);}
+    int sharestatus;
+    if(waitpid(sharekid,&sharestatus,0)!=sharekid||!WIFEXITED(sharestatus)||WEXITSTATUS(sharestatus))return fail();
+    if(read(shared,b,2)!=2||memcmp(b,"cd",2)||close(shared))return fail();
     int memory_marker=17;pid_t isolated=fork();if(isolated<0)return fail();
     if(!isolated){memory_marker=29;_exit(memory_marker);}
     int isolation_status;
@@ -95,7 +107,7 @@ int main(int argc,char **argv){
     if(waitpid(kid,&status,0)!=kid||WEXITSTATUS(status)!=0)return fail();
     kid=fork();if(kid<0)return fail();
     if(!kid){for(;;)getpid();}
-    if(kill(kid,SIGTERM)||waitpid(kid,&status,0)!=kid||WEXITSTATUS(status)!=143)return fail();
+    if(kill(kid,SIGTERM)||waitpid(kid,&status,0)!=kid||!WIFSIGNALED(status)||WTERMSIG(status)!=SIGTERM)return fail();
     FILE *stream=fopen("/tmp/stdio","w+");if(!stream)return fail();
     if(fprintf(stream,"%s %d %x","stdio",17,31)!=11)return fail();
     if(fseek(stream,0,SEEK_SET))return fail();

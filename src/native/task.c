@@ -13,16 +13,19 @@ static struct ramfile *ram_find(const char *path){for(unsigned i=0;i<RAM_FILES;i
 #define PIPE_CAP 4096
 struct pipe_state {unsigned char data[PIPE_CAP];unsigned read_at,write_at,count,readers,writers;};
 static struct pipe_state pipe_states[PIPE_COUNT];
-struct file {const unsigned char *data;size_t size,offset;int used,flags;struct ramfile *node;struct pipe_state *pipe;int pipe_end;};
+struct open_offset {size_t offset;unsigned refs;};
+static struct open_offset open_offsets[NTASK*OS_FD_MAX];
+struct file {const unsigned char *data;size_t size;struct open_offset *position;int used,flags;struct ramfile *node;struct pipe_state *pipe;int pipe_end;};
 struct task {
     struct space vm;
     struct frame regs;
     enum task_state state;
-    int pid,parent,waiting_for,status;
+    int pid,parent,waiting_for,status,wait_status,waiting_encoded;
     struct file files[OS_FD_MAX];
     char cwd[OS_PATH_MAX];
     unsigned pending_signals;uintptr_t signal_handlers[32],signal_restorers[32];
     int in_signal;struct frame signal_resume;
+    int tty_modified;struct os_tty_state tty_before;
 };
 static struct task *tasks[NTASK];
 static unsigned current;
@@ -39,6 +42,7 @@ static int slot_for(int pid){
     return -1;
 }
 static void file_close(struct file *f){
+    if(f->used&&f->position&&--f->position->refs==0)f->position->offset=0;
     if(f->used&&f->pipe){
         if(f->pipe_end==1&&f->pipe->readers)f->pipe->readers--;
         if(f->pipe_end==2&&f->pipe->writers)f->pipe->writers--;
@@ -52,6 +56,7 @@ static void file_close(struct file *f){
 }
 static void file_hold(const struct file *f){
     if(!f->used)return;
+    if(f->position)f->position->refs++;
     if(f->node)f->node->refs++;
     if(f->pipe){if(f->pipe_end==1)f->pipe->readers++;else if(f->pipe_end==2)f->pipe->writers++;}
 }
@@ -92,6 +97,7 @@ static int fork_task(struct task *parent,const struct frame *f){
     if(!space_clone(&child->vm,&parent->vm)){kfree(child);return -12;}
     child->pid=next_pid++;child->parent=parent->pid;child->state=RUNNABLE;child->waiting_for=0;
     child->regs=*f;child->regs.rax=0;child->in_signal=0;child->pending_signals=0;
+    child->tty_modified=0;
     for(unsigned i=0;i<OS_FD_MAX;i++)file_hold(&child->files[i]);
     tasks[slot]=child;return child->pid;
 }
@@ -114,14 +120,16 @@ static void schedule(struct frame *f,int save,int timer){
     print("free pages after reap=");number(free_count());print("\n");
     stop(root_status==0&&free_count()==initial_free);
 }
-static void finish(struct frame *f,int status,int fault){
+static void finish(struct frame *f,int status,int fault,int signo){
     unsigned slot=current;struct task *t=tasks[slot];
     int pid=t->pid,parent=t->parent;
     print("exit PID ");number(pid);print(" status ");number(status);print("\n");
     if(fault)faults++;else normal_exits++;
     if(pid==1)root_status=status;
     switch_root((uintptr_t)boot_pml4);
+    if(t->tty_modified)tty=t->tty_before;
     space_destroy(&t->vm);close_all(t);t->state=ZOMBIE;t->status=status;
+    t->wait_status=signo?(signo&127):((status&255)<<8);
     /* Orphaned descendants are independent; auto-reap them on exit. */
     for(unsigned i=0;i<NTASK;i++)if(tasks[i]&&tasks[i]->parent==pid){
         tasks[i]->parent=0;
@@ -130,9 +138,9 @@ static void finish(struct frame *f,int status,int fault){
     int p=slot_for(parent);
     if(p<0)reap(slot);
     else if(tasks[p]->state==WAITING&&tasks[p]->waiting_for==pid){
-        tasks[p]->regs.rax=(uint64_t)status;
+        tasks[p]->regs.rax=(uint64_t)(tasks[p]->waiting_encoded?t->wait_status:status);
         tasks[p]->state=RUNNABLE;
-        tasks[p]->waiting_for=0;
+        tasks[p]->waiting_for=0;tasks[p]->waiting_encoded=0;
         reap(slot);
     }
     schedule(f,0,0);
@@ -199,6 +207,14 @@ static long replace_image(struct task *t,struct frame *f){
     *f=(struct frame){.rip=entry,.cs=0x23,.ss=0x1b,.rflags=0x202,.rsp=argaddr-8,.rdi=argaddr};
     return 0;
 }
+static int tty_foreground(struct task *owner){
+    while(owner->pid!=1){
+        int ps=slot_for(owner->parent);
+        if(ps<0||tasks[ps]->state!=WAITING||tasks[ps]->waiting_for!=owner->pid)return 0;
+        owner=tasks[ps];
+    }
+    return 1;
+}
 static int64_t syscall(struct task *t,struct frame *f){
     uintptr_t p=f->rsi;size_t n=f->rdx;uint64_t fd=f->rdi;
     switch(f->rax){
@@ -218,7 +234,7 @@ static int64_t syscall(struct task *t,struct frame *f){
         if(!p)return 0;
         struct task *target=tasks[slot];target->pending_signals|=(1U<<p);
         if(target->state==WAITING){
-            target->state=RUNNABLE;target->regs.rax=(uint64_t)-4;target->waiting_for=0;
+            target->state=RUNNABLE;target->regs.rax=(uint64_t)-4;target->waiting_for=0;target->waiting_encoded=0;
         }
         return 0;
     }
@@ -263,15 +279,17 @@ static int64_t syscall(struct task *t,struct frame *f){
     case OS_TICKS:return (int64_t)ticks;
     case OS_SBRK:return space_sbrk(&t->vm,(long)fd);
     case OS_TTY_GET:{
-        if(fd>2)return -25;
+        if(fd>2||t->files[fd].used)return -25;
         if(!user_range(&t->vm,p,sizeof tty,1))return -14;
         copy((void *)p,&tty,sizeof tty);return 0;
     }
     case OS_TTY_SET:{
-        if(fd>2)return -25;
+        if(fd>2||t->files[fd].used)return -25;
+        if(!tty_foreground(t))return -9;
         if(!user_range(&t->vm,p,sizeof tty,0))return -14;
         struct os_tty_state setting;copy(&setting,(void *)p,sizeof setting);
         if((setting.flags&~(OS_TTY_ICANON|OS_TTY_ECHO))||!setting.rows||!setting.cols||setting.rows>200||setting.cols>300)return -22;
+        if(!t->tty_modified){t->tty_modified=1;t->tty_before=tty;}
         tty=setting;return 0;
     }
     case OS_STAT:{
@@ -339,12 +357,12 @@ static int64_t syscall(struct task *t,struct frame *f){
         size_t limit=file->node?RAM_CAP:file->size;
         if(file->node)file->size=file->node->size;
         uint64_t base;
-        if(n==0)base=0;else if(n==1)base=file->offset;else if(n==2)base=file->size;else return -22;
+        if(n==0)base=0;else if(n==1)base=file->position->offset;else if(n==2)base=file->size;else return -22;
         int64_t delta=(int64_t)p;
         uint64_t target;
         if(delta<0){uint64_t magnitude=0-(uint64_t)delta;if(magnitude>base)return -22;target=base-magnitude;}
         else{if(base>limit||(uint64_t)delta>limit-base)return -22;target=base+(uint64_t)delta;}
-        file->offset=(size_t)target;return (int64_t)target;
+        file->position->offset=(size_t)target;return (int64_t)target;
     }
     case OS_WRITE:
         if(n>4096||!user_range(&t->vm,p,n,0))return -14;
@@ -361,12 +379,12 @@ static int64_t syscall(struct task *t,struct frame *f){
             return count?(long)count:(n?-11:0);
         }
         if(!w->node||!(w->flags&3))return -9;
-        if(w->flags&1024)w->offset=w->node->size;
+        if(w->flags&1024)w->position->offset=w->node->size;
         if(!n)return 0;
-        if(n>RAM_CAP-w->offset)return -28;
-        while(w->node->size<w->offset)w->node->data[w->node->size++]=0;
-        copy(w->node->data+w->offset,(const void *)p,n);w->offset+=n;
-        if(w->offset>w->node->size)w->node->size=w->offset;
+        if(n>RAM_CAP-w->position->offset)return -28;
+        while(w->node->size<w->position->offset)w->node->data[w->node->size++]=0;
+        copy(w->node->data+w->position->offset,(const void *)p,n);w->position->offset+=n;
+        if(w->position->offset>w->node->size)w->node->size=w->position->offset;
         return n;
     case OS_OPEN:{
         char name[OS_PATH_MAX];int rc=user_string(t,fd,name,sizeof name);
@@ -378,6 +396,9 @@ static int64_t syscall(struct task *t,struct frame *f){
         if(directory(path))return -21;
         unsigned i=3;while(i<OS_FD_MAX&&t->files[i].used)i++;
         if(i==OS_FD_MAX)return -24;
+        struct open_offset *position=NULL;
+        for(unsigned j=0;j<NTASK*OS_FD_MAX;j++)if(!open_offsets[j].refs){position=&open_offsets[j];break;}
+        if(!position)return -23;
         struct ramfile *node=ram_find(path);
         int archived=archive_find(path+1,&data,&size);
         if((node||archived)&&(flags&64)&&(flags&128))return -17;
@@ -390,7 +411,8 @@ static int64_t syscall(struct task *t,struct frame *f){
             strlcpy(node->path,path,sizeof node->path);node->size=0;node->removed=0;node->refs=0;
         }
         if(node){if(flags&512)node->size=0;data=node->data;size=node->size;}
-        t->files[i]=(struct file){.data=data,.size=size,.used=1,.flags=flags,.node=node};
+        position->offset=0;position->refs=1;
+        t->files[i]=(struct file){.data=data,.size=size,.position=position,.used=1,.flags=flags,.node=node};
         if(node)node->refs++;
         return i;
     }
@@ -398,12 +420,7 @@ static int64_t syscall(struct task *t,struct frame *f){
         if(n>4096)return -22;
         if(fd==0&&!t->files[0].used){
             /* Only the foreground wait chain owns serial input. */
-            struct task *owner=t;
-            while(owner->pid!=1){
-                int ps=slot_for(owner->parent);
-                if(ps<0||tasks[ps]->state!=WAITING||tasks[ps]->waiting_for!=owner->pid)return -9;
-                owner=tasks[ps];
-            }
+            if(!tty_foreground(t))return -9;
             if(!user_range(&t->vm,p,n,1))return -14;
             size_t i=0;int c;
             if(!(tty.flags&OS_TTY_ICANON)){
@@ -440,10 +457,10 @@ static int64_t syscall(struct task *t,struct frame *f){
             }
             if((file->flags&3)==1)return -9;
             if(file->node)file->size=file->node->size;
-            if(file->offset>=file->size)return 0;
-            if(n>file->size-file->offset)n=file->size-file->offset;
+            if(file->position->offset>=file->size)return 0;
+            if(n>file->size-file->position->offset)n=file->size-file->position->offset;
             if(!user_range(&t->vm,p,n,1))return -14;
-            copy((void *)p,file->data+file->offset,n);file->offset+=n;return n;
+            copy((void *)p,file->data+file->position->offset,n);file->position->offset+=n;return n;
         }
     case OS_CLOSE:
         if(fd>=OS_FD_MAX||!t->files[fd].used)return -9;
@@ -474,13 +491,15 @@ static int64_t syscall(struct task *t,struct frame *f){
     }
 }
 static void deliver_signal(struct frame *f){
-    struct task *t=tasks[current];if(t->in_signal)return;
+    struct task *t=tasks[current];
+    if(t->pending_signals&(1U<<9)){t->pending_signals&=~(1U<<9);finish(f,137,0,9);return;}
+    if(t->in_signal)return;
     for(unsigned sig=1;sig<32;sig++)if(t->pending_signals&(1U<<sig)){
         t->pending_signals&=~(1U<<sig);
         uintptr_t handler=t->signal_handlers[sig];
-        if(sig==9||handler==0){finish(f,128+(int)sig,0);return;}
+        if(sig==9||handler==0){finish(f,128+(int)sig,0,(int)sig);return;}
         if(handler==1)continue;
-        if(!user_range(&t->vm,f->rsp-8,8,1)){finish(f,139,1);return;}
+        if(!user_range(&t->vm,f->rsp-8,8,1)){finish(f,139,1,11);return;}
         t->signal_resume=*f;t->in_signal=1;
         *(uintptr_t *)(f->rsp-8)=t->signal_restorers[sig];
         f->rsp-=8;f->rip=handler;f->rdi=sig;
@@ -503,20 +522,22 @@ void dispatch(struct frame *f){
             if(!other)__asm__ volatile("sti; hlt; cli":::"memory");
             schedule(f,1,0);return;
         }
-        if(f->rax==OS_EXIT){finish(f,(int)(f->rdi&255),0);return;}
+        if(f->rax==OS_EXIT){finish(f,(int)(f->rdi&255),0,0);return;}
         if(f->rax==OS_FORK){f->rax=(uint64_t)fork_task(t,f);deliver_signal(f);return;}
         if(f->rax==OS_EXEC){long result=replace_image(t,f);if(result<0)f->rax=(uint64_t)result;deliver_signal(f);return;}
         if(f->rax==OS_SIGRETURN){
             if(!t->in_signal){f->rax=(uint64_t)-22;return;}
             *f=t->signal_resume;t->in_signal=0;deliver_signal(f);return;
         }
-        if(f->rax==OS_WAIT){
+        if(f->rax==OS_WAIT||f->rax==OS_WAIT_STATUS){
+            int encoded=f->rax==OS_WAIT_STATUS;
             int child=f->rdi<=2147483647?slot_for((int)f->rdi):-1;
             if(child<0||tasks[child]->parent!=t->pid){f->rax=(uint64_t)-10;deliver_signal(f);return;}
             if(tasks[child]->state==ZOMBIE){
-                f->rax=tasks[child]->status;reap((unsigned)child);deliver_signal(f);return;
+                f->rax=(uint64_t)(encoded?tasks[child]->wait_status:tasks[child]->status);
+                reap((unsigned)child);deliver_signal(f);return;
             }
-            t->waiting_for=tasks[child]->pid;t->state=WAITING;schedule(f,1,0);return;
+            t->waiting_for=tasks[child]->pid;t->waiting_encoded=encoded;t->state=WAITING;schedule(f,1,0);return;
         }
         f->rax=(uint64_t)syscall(t,f);deliver_signal(f);return;
     }
@@ -524,7 +545,7 @@ void dispatch(struct frame *f){
     if(f->vector<32&&f->vector!=2&&f->vector!=8&&f->vector!=18){
         print("user trap PID ");number(t->pid);print(" vector ");number(f->vector);
         if(f->vector==14){uintptr_t addr;__asm__ volatile("mov %%cr2,%0":"=r"(addr));print(" at ");hex(addr);print(" error ");hex(f->error);}
-        print("\n");finish(f,128+(int)f->vector,1);return;
+        print("\n");finish(f,128+(int)f->vector,1,f->vector==6?4:f->vector==0?8:11);return;
     }
     fail("unexpected interrupt");
 }

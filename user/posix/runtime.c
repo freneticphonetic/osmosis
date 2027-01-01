@@ -75,8 +75,8 @@ int dup(int fd){return (int)result(raw(OS_DUP,fd,0,0));}
 int dup2(int fd,int target){return (int)result(raw(OS_DUP2,fd,target,0));}
 pid_t waitpid(pid_t pid,int *status,int options){
     if(options){errno=EINVAL;return -1;}
-    long r=result(raw(OS_WAIT,pid,0,0));if(r<0)return -1;
-    if(status)*status=(int)(r<<8);
+    long r=result(raw(OS_WAIT_STATUS,pid,0,0));if(r<0)return -1;
+    if(status)*status=(int)r;
     return pid;
 }
 pid_t wait(int *status){(void)status;errno=ENOSYS;return -1;}
