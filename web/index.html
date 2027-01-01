@@ -7,7 +7,8 @@
 <h1>OS/mosis / Live</h1><p>Correctness First. Clarity Always. Native x86-64, running locally in your browser.</p>
 <button id="boot">Boot</button> <button id="restart" disabled>Restart</button> <button id="off" disabled>Power off</button> <a href="boot.elf" download>Download boot image</a>
 <p id="status" role="status">Ready to boot.</p><pre id="console" aria-label="Guest serial output"></pre>
-<form id="command"><input id="line" aria-label="Guest command" autocomplete="off" autocapitalize="off" spellcheck="false" disabled><button id="send" disabled>Send</button></form>
+<form id="command"><input id="line" aria-label="Guest command or keystrokes" autocomplete="off" autocapitalize="off" spellcheck="false" disabled><button id="send" disabled>Send</button></form>
+<p><label><input type="checkbox" id="keymode"> Direct keystroke mode</label> — enable for raw-mode editors; otherwise commands are line-submitted.</p>
 <p>Experimental browser port. No persistent disk or guest networking. <a href="https://github.com/freneticphonetic/osmosis">Source</a> · <a href="emulator/LICENSE">Emulator license</a></p>
 <script type="module">
 import V86 from "./emulator/libv86.mjs";
@@ -17,6 +18,34 @@ function controls(){el("boot").disabled=busy||!!vm;for(const id of ["restart","o
 async function stop(){clearTimeout(timer);const old=vm;vm=null;if(old)await old.destroy();}
 async function start(){if(busy)return;busy=true;controls();try{await stop();output="";el("console").textContent="";el("status").textContent="Booting…";const guest=new V86({wasm_path:"emulator/v86.wasm",memory_size:128*1024*1024,bios:{url:"emulator/seabios.bin"},vga_bios:{url:"emulator/vgabios.bin"},multiboot:{url:"boot.elf"},autostart:false,disable_keyboard:true,disable_mouse:true});vm=guest;guest.add_listener("serial0-output-byte",b=>{if(vm!==guest)return;output+=String.fromCharCode(b);if(output.length>200000)output=output.slice(-150000);el("console").textContent=output;el("console").scrollTop=el("console").scrollHeight;if(output.includes("osmosis> ")){clearTimeout(timer);el("status").textContent="Guest shell ready."}});guest.add_listener("emulator-ready",()=>{if(vm===guest)guest.run();});timer=setTimeout(()=>{if(vm===guest&&!output.includes("osmosis> "))el("status").textContent="No shell prompt yet; inspect serial output or restart.";},90000);}catch(e){await stop();el("status").textContent=String(e);}finally{busy=false;controls();}}
 el("boot").onclick=start;el("restart").onclick=start;el("off").onclick=async()=>{if(busy)return;busy=true;controls();try{await stop();el("status").textContent="Powered off.";}finally{busy=false;controls();}};
-el("command").onsubmit=e=>{e.preventDefault();if(vm&&!busy){vm.serial0_send(el("line").value+"\n");el("line").value="";}};
+const direct=()=>!!vm&&!busy&&el("keymode").checked;
+function directSend(bytes){if(direct()&&bytes)vm.serial0_send(bytes);}
+el("line").addEventListener("keydown",e=>{
+  if(!direct()||e.isComposing)return;
+  let bytes=null;
+  const special={Enter:"\r",Escape:"\x1b",Backspace:"\x7f",Tab:"\t",
+    ArrowUp:"\x1b[A",ArrowDown:"\x1b[B",ArrowRight:"\x1b[C",ArrowLeft:"\x1b[D",
+    Home:"\x1b[H",End:"\x1b[F",Delete:"\x1b[3~"};
+  if(Object.prototype.hasOwnProperty.call(special,e.key))bytes=special[e.key];
+  else if(e.ctrlKey&&!e.altKey&&!e.metaKey&&e.key.length===1){
+    const n=e.key.toUpperCase().charCodeAt(0);
+    if(n>=64&&n<=95)bytes=String.fromCharCode(n-64);
+  }else if(!e.ctrlKey&&!e.altKey&&!e.metaKey&&e.key.length===1)bytes=e.key;
+  if(bytes!==null){e.preventDefault();directSend(bytes);}
+});
+el("line").addEventListener("beforeinput",e=>{
+  if(!direct())return;
+  if(e.inputType==="deleteContentBackward"){if(e.cancelable)e.preventDefault();directSend("\x7f");}
+  else if(e.inputType==="insertText"&&e.data){if(e.cancelable)e.preventDefault();if(e.cancelable)directSend(e.data);}
+});
+el("line").addEventListener("input",()=>{
+  if(!direct())return;
+  const value=el("line").value;
+  if(value){directSend(value);el("line").value="";}
+});
+el("command").onsubmit=e=>{
+  e.preventDefault();
+  if(vm&&!busy){vm.serial0_send(el("line").value+(el("keymode").checked?"":"\n"));el("line").value="";}
+};
 controls();
 </script></html>
