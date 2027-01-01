@@ -534,7 +534,7 @@ void dispatch(struct frame *f){
     if((f->cs&3)!=3&&f->vector==32){timer_ack();return;}
     if((f->cs&3)!=3){print("kernel trap ");number(f->vector);print(" rip=");hex(f->rip);print("\n");stop(0);}
     struct task *t=tasks[current];
-    if(f->vector==32){timer_ack();schedule(f,1,1);return;}
+    if(f->vector==32){timer_ack();schedule(f,1,1);deliver_signal(f);return;}
     if(f->vector==128){
         if(f->rax==OS_YIELD){
             f->rax=0;
@@ -543,7 +543,7 @@ void dispatch(struct frame *f){
             /* For a lone polling shell, sleep until the next PIT tick instead
                of spinning continuously. Nested timer IRQ only acknowledges. */
             if(!other)__asm__ volatile("sti; hlt; cli":::"memory");
-            schedule(f,1,0);return;
+            schedule(f,1,0);deliver_signal(f);return;
         }
         if(f->rax==OS_EXIT){finish(f,(int)(f->rdi&255),0,0);return;}
         if(f->rax==OS_FORK){f->rax=(uint64_t)fork_task(t,f);deliver_signal(f);return;}
