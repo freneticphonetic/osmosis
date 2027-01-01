@@ -8,7 +8,7 @@ An independent operating-system project developing a coherent, inspectable compu
 
 ## [Boot OS/mosis in your browser](https://freneticphonetic.github.io/osmosis/)
 
-The browser edition runs the compiled x86-64 guest through WebAssembly emulation. It is not a simulated shell or a reimplementation of the operating system in JavaScript. No local installation is required.
+The browser edition runs the compiled x86-64 guest through WebAssembly emulation. It is not a simulated shell or a reimplementation of the operating system in JavaScript. No local installation is required. Commands are line-submitted by default; an opt-in direct-keystroke mode sends arrows, Escape and control keys to raw-mode applications.
 
 Try this in one boot session:
 
@@ -37,10 +37,10 @@ The native x86-64 kernel boots into a ring-3 serial userspace shell. Independent
 | Architecture | x86-64 long mode; original i386 regression target retained |
 | Memory | Physical page allocator, page-backed kernel heap, separate process address spaces |
 | Processes | Timer scheduling, creation, wait, exit, child fault recovery |
-| Kernel ABI | 31 syscall interfaces, bounded user-buffer validation, multiple descriptors |
+| Kernel ABI | 33 syscall interfaces, bounded user-buffer validation, multiple descriptors |
 | Filesystem | Immutable archive plus volatile writable /tmp, per-process descriptors, stat/rename/unlink |
 | Working directories | Per-process cwd, inheritance, chdir/getcwd, shell cd and pwd |
-| Userspace | 22 ELF64 executables, including utilities and regression programs |
+| Userspace | 23 ELF64 executables, including utilities and regression programs |
 | C runtime | Static libc with allocator, stdio, ctype, fork/exec/pipes/signals and POSIX-style headers |
 | Verification | Automated QEMU guest regression and WebAssembly smoke test |
 
