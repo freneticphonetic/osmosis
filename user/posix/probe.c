@@ -115,6 +115,11 @@ int main(int argc,char **argv){
     kid=fork();if(kid<0)return fail();
     if(!kid){for(;;)getpid();}
     if(kill(kid,SIGTERM)||waitpid(kid,&status,0)!=kid||!WIFSIGNALED(status)||WTERMSIG(status)!=SIGTERM)return fail();
+    /* SIGKILL must terminate a CPU-bound guest even without syscalls. */
+    if(signal(SIGKILL,handler)!=(sighandler_t)-1||errno!=EINVAL)return fail();
+    kid=fork();if(kid<0)return fail();
+    if(!kid){for(;;){__asm__ volatile("":::"memory");}}
+    if(kill(kid,SIGKILL)||waitpid(kid,&status,0)!=kid||!WIFSIGNALED(status)||WTERMSIG(status)!=SIGKILL)return fail();
     FILE *stream=fopen("/tmp/stdio","w+");if(!stream)return fail();
     if(fprintf(stream,"%s %d %x","stdio",17,31)!=11)return fail();
     if(fseek(stream,0,SEEK_SET))return fail();
